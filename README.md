@@ -29,7 +29,7 @@ Keep `STORAGE_BACKEND=mongo` so saved PDF/JSON import files stay in GridFS. Set 
 2. Deploy this backend with `MEDIA_STORAGE_BACKEND=dual`. New images are written to both GridFS and R2. Existing `/uploads/media/<filename>` links still work.
 3. Run `pnpm --filter exam-platform-backend copy:r2-media` against production Atlas and R2. The command copies every GridFS version, including older duplicate filenames under `archive/`, and reads each R2 object back to verify its SHA-256 hash, size, and content type. It never deletes GridFS data or overwrites an existing R2 object. Resolve every report error, then run it again; reruns are safe.
 4. Run `audit:r2-media` and `copy:r2-media` again immediately before cutover to catch images uploaded during the first copy. Confirm that the copy report says `completed: true` and every source file says `verified`.
-5. Change only `MEDIA_STORAGE_BACKEND` to `r2` on the backend. Existing URLs are unchanged and reads still fall back to GridFS if R2 fails. Keep GridFS media and the migration report as the rollback copy. Set `MEDIA_STORAGE_BACKEND=mongo` to roll back.
+5. Change only `MEDIA_STORAGE_BACKEND` to `r2` on the backend. Existing URLs are unchanged and reads still fall back to GridFS if R2 fails. Keep GridFS media and the migration report as the pre-cutover backup. If a rollback is needed after R2-only uploads begin, switch to `dual` first so those newer images remain readable; do not switch directly to `mongo` until the newer R2 objects have also been copied into GridFS.
 
 The migration report can be moved by setting `R2_MIGRATION_REPORT` to a path outside the repository. If uploads must be paused for a final check, set `MEDIA_UPLOADS_PAUSED=true` briefly on the backend and unset it after the check.
 
