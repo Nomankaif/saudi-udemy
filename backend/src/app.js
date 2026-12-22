@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import path from "node:path";
-import { cloudStorage, storageRoot } from "./config/storage.js";
+import { mediaStorageBackend, storageRoot } from "./config/storage.js";
 import { readMedia } from "./services/blob-store.js";
 import { asyncHandler } from "./utils/async-handler.js";
 import authRoutes from "./routes/auth.routes.js";
@@ -25,7 +25,7 @@ app.use(cors({ origin: [process.env.WEB_ORIGIN || "http://localhost:3000"], cred
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
-if (cloudStorage) app.get("/uploads/media/:filename", asyncHandler(async (request, response) => {
+if (mediaStorageBackend !== "local") app.get("/uploads/media/:filename", asyncHandler(async (request, response) => {
   const { buffer, contentType } = await readMedia(request.params.filename);
   response.set({ "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" });
   response.type(contentType).send(buffer);

@@ -7,9 +7,12 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "check": "node --check src/server.js",
+    "audit:r2-media": "node src/scripts/migrate-media-to-r2.js",
+    "copy:r2-media": "node src/scripts/migrate-media-to-r2.js --copy",
     "test": "node --test src/tests/*.test.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

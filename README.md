@@ -21,6 +21,18 @@ Individual services can be started with `pnpm dev:frontend` and `pnpm dev:backen
 
 For an existing installation, run `backend/src/scripts/migrate-to-atlas.js` with `SOURCE_MONGODB_URI` set to the current local database and `ATLAS_MIGRATION_URI` set to an empty Atlas database. The script copies all collections, media, and saved lab/import source files, preserves record IDs, and verifies counts and file checksums. It does not modify the source. After it succeeds, set `MONGODB_URI` to Atlas and `STORAGE_BACKEND=mongo` in the backend environment. A deployed frontend also needs `API_INTERNAL_URL` pointing to the deployed backend, and the backend needs `WEB_ORIGIN` set to the frontend origin.
 
+### Move existing images to Cloudflare R2
+
+Keep `STORAGE_BACKEND=mongo` so saved PDF/JSON import files stay in GridFS. Set `R2_BUCKET_NAME`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` on the backend only. Use a private bucket and an R2 API token with read and write access to that bucket. Do not set these variables on Vercel.
+
+1. Run `pnpm --filter exam-platform-backend audit:r2-media` against the same Atlas database as production. Check `storage/r2-media-migration-report.json` for missing references and source errors. The audit makes no R2 changes.
+2. Deploy this backend with `MEDIA_STORAGE_BACKEND=dual`. New images are written to both GridFS and R2. Existing `/uploads/media/<filename>` links still work.
+3. Run `pnpm --filter exam-platform-backend copy:r2-media` against production Atlas and R2. The command copies every GridFS version, including older duplicate filenames under `archive/`, and reads each R2 object back to verify its SHA-256 hash, size, and content type. It never deletes GridFS data or overwrites an existing R2 object. Resolve every report error, then run it again; reruns are safe.
+4. Run `audit:r2-media` and `copy:r2-media` again immediately before cutover to catch images uploaded during the first copy. Confirm that the copy report says `completed: true` and every source file says `verified`.
+5. Change only `MEDIA_STORAGE_BACKEND` to `r2` on the backend. Existing URLs are unchanged and reads still fall back to GridFS if R2 fails. Keep GridFS media and the migration report as the rollback copy. Set `MEDIA_STORAGE_BACKEND=mongo` to roll back.
+
+The migration report can be moved by setting `R2_MIGRATION_REPORT` to a path outside the repository. If uploads must be paused for a final check, set `MEDIA_UPLOADS_PAUSED=true` briefly on the backend and unset it after the check.
+
 ### Backend request logs
 
 The backend terminal prints JSON logs for every incoming HTTP request (including API calls, CORS preflight and uploads). Each request produces `http.request.received` immediately and `http.request.completed` with its HTTP status and duration in milliseconds. Interrupted connections produce `http.request.aborted` instead. The shared `requestId` is also returned as the `X-Request-Id` response header. Statuses 4xx/5xx are marked `warn`/`error`. Query strings, request/response bodies, headers and cookies are deliberately excluded to avoid exposing credentials or exam answers. Logging is enabled in development and production; no additional configuration is needed. Only requests that reach the Express backend can appear here.
