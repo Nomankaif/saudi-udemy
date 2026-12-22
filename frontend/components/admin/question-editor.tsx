@@ -247,19 +247,27 @@ export function QuestionEditor({
                 }}>Remove last option</button>}
               </div>
             </div>}
-            {q.type !== "IMAGE_PBQ" && <label className="block text-sm font-bold">
-              <span className="flex items-center gap-2">
-                <ImagePlus size={16} />
-                Optional image URL
-              </span>
-              <input
-                className={`${inputClass} mt-2 w-full rounded-lg`}
-                value={q.imageUrl}
-                placeholder="https://…"
-                onChange={(e) => setQ({ ...q, imageUrl: e.target.value })}
-              />
-            </label>}
-            {q.type === "DRAG_DROP" && <div className="flex flex-wrap items-center gap-3"><label className={`${secondaryButton} cursor-pointer rounded-lg`}><ImagePlus size={16} />{uploading ? "Uploading…" : q.imageUrl ? "Replace exhibit image" : "Upload exhibit image"}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={uploading} onChange={event => { void uploadQuestionImage(event.target.files?.[0]); event.target.value = ""; }} /></label>{q.imageUrl && <button type="button" className="text-sm font-semibold text-rose-700" onClick={() => setQ({ ...q, imageUrl: "" })}>Remove image</button>}{imageError && <p role="alert" className="w-full text-sm text-rose-700">{imageError}</p>}</div>}
+            {q.type !== "IMAGE_PBQ" && <div className="space-y-3">
+              <label className="block text-sm font-bold">
+                <span className="flex items-center gap-2"><ImagePlus size={16} />Question image (optional)</span>
+                <span className="mt-2 block text-xs font-normal text-slate-500">Paste an image URL or upload a JPG, PNG or WebP file up to 5 MB.</span>
+                <input
+                  aria-label="Question image URL"
+                  className={`${inputClass} mt-2 w-full rounded-lg font-normal`}
+                  value={q.imageUrl}
+                  placeholder="https://…"
+                  onChange={event => { setQ({ ...q, imageUrl: event.target.value }); setImageError(""); }}
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className={`${secondaryButton} cursor-pointer rounded-lg`}>
+                  <ImagePlus size={16} />{uploading ? "Uploading…" : q.imageUrl ? "Replace image" : "Upload image"}
+                  <input aria-label="Upload question image" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={uploading} onChange={event => { void uploadQuestionImage(event.target.files?.[0]); event.target.value = ""; }} />
+                </label>
+                {q.imageUrl && <button type="button" className="text-sm font-semibold text-rose-700" onClick={() => { setQ({ ...q, imageUrl: "" }); setImageError(""); }}>Remove image</button>}
+              </div>
+              {imageError && <p role="alert" className="text-sm text-rose-700">{imageError}</p>}
+            </div>}
             <label className="block text-sm font-bold">
               Answer explanation (optional)
               <textarea
