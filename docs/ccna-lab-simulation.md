@@ -87,6 +87,11 @@ frontend hosting alone cannot run this engine.
 
 ## Honest capability boundary
 
+The bundled 19-item Part C JSON is a shortened import example with 51 tasks.
+It is not a full conversion of the source PDF or a substitute for a separate
+148-task import file. Its passing import test does not verify unmodeled source
+requirements.
+
 This is independent CCNA-style practice software, not Cisco IOS, Packet Tracer,
 an official Cisco examination or a full CCNA protocol emulator. The validated
 starter scenarios cover VLAN/access ports/trunks, IPv4 static routes, basic

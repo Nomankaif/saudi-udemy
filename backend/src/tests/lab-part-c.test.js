@@ -91,12 +91,13 @@ test("ACL log-input is retained for configuration grading", { timeout: 30000 }, 
   assert.match(output.output, /deny icmp any any log-input/);
 });
 
-test("all 19 Part C source items import as simulator-verified drafts with source gaps visible", { timeout: 180000 }, async () => {
+test("the shortened 19-item Part C sample imports as drafts with source gaps visible", { timeout: 180000 }, async () => {
   const file = fileURLToPath(new URL("../../../docs/import-examples/ccna-part-c-19.json", import.meta.url));
   const document = parseLabJsonDocument(readFileSync(file), "Cisco", "CCNA");
   assert.deepEqual(document.inventoryIssues, []);
   assert.equal(document.sourceExclusions.length, 0);
   assert.equal(document.candidates.length, 19);
+  assert.equal(document.candidates.reduce((total, row) => total + row.definition.tasks.length, 0), 51);
   const rows = applyImportDetails(document.candidates, { title: "CCNA Part C", instructions: "Shared upload instructions", imageUrl: "", access: "FREE", durationMinutes: 60, examId: "" });
   const verified = [];
   for (const [index, row] of rows.entries()) {
