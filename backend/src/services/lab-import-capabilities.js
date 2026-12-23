@@ -55,9 +55,13 @@ export function labCapabilityIssues(definition) {
       ...(Array.isArray(definition.tasks) ? definition.tasks : []).map(task => ({ device: (Array.isArray(definition.devices) ? definition.devices : []).find(device => device?.name === task?.device), text: task?.hint || "" })),
     ];
     for (const { device, text } of commands) {
+      if (device?.type === "switch" && /(?:^|\n)\s*ip route\s/im.test(text))
+        issues.push(`${device.name}: Layer 3 switch static routing is not supported by this simulator`);
+      if (device?.type === "router" && /(?:^|\n)\s*encapsulation dot1q\b/im.test(text))
+        issues.push(`${device.name}: router 802.1Q subinterfaces are not supported by this simulator`);
       if (device?.type === "switch" && /(?:^|\n)\s*(?:ip access-list |ip access-group )/im.test(text)) used.push("feature:switch-ipv4-acl");
       if (device?.type === "switch" && /(?:^|\n)\s*router ospf \d+/im.test(text)) used.push("feature:switch-ospf-configuration");
-      if (/(?:^|\n)\s*(?:permit|deny)\s+\S+\s+[^\n]*\s+log\s*$/im.test(text)) used.push("feature:acl-log-configuration");
+      if (/(?:^|\n)\s*(?:permit|deny)\s+\S+\s+[^\n]*\s+log(?:-input)?\s*$/im.test(text)) used.push("feature:acl-log-configuration");
       if (/(?:^|\n)\s*(?:line vty |username \S+ privilege \d+ algorithm-type (?:scrypt|sha256) secret )/im.test(text)) used.push("feature:local-vty");
       if (/(?:^|\n)\s*ip dhcp snooping verify mac-address\b/im.test(text)) used.push("feature:dhcp-snooping-mac-verification");
       if (/(?:^|\n)\s*ntp (?:server|master|source)\b/im.test(text)) used.push("feature:ntp-configuration");

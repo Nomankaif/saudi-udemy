@@ -94,7 +94,7 @@ single-area OSPF, host ICMP reachability and save-config behaviour.
 
 Known limitations:
 
-- Ping/traceroute originate on PCs, not routers or switches.
+- PCs and routers can originate IPv4 ping/traceroute; Layer 2 switches cannot.
 - Trunks carry all configured VLANs; allowed-VLAN lists are explicitly rejected.
 - Interface ranges, realistic OSPF timers/election/convergence and complex
   multi-area behaviour are not assessed. OSPF costs use a simplified hop model.

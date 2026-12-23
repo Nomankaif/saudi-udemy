@@ -469,12 +469,12 @@ class CLISession:
         if rest and _match(rest[0], "eq") == "eq" and len(rest) >= 2:
             port_op, port = "eq", int(rest[1])
             rest = rest[2:]
-        if rest and rest != ["log"]:
+        if rest and rest not in (["log"], ["log-input"]):
             raise ValueError("Unsupported ACL options")
         return AclEntry(action=action, proto=proto, src=src, src_wild=swild,
                         dst=dst, dst_wild=dwild, dst_port_op=port_op, dst_port=port,
                         src_port_op="eq" if src_port is not None else None, src_port=src_port,
-                        log=rest == ["log"])
+                        log=rest == ["log"], log_input=rest == ["log-input"])
 
     # -------------------------------------------------------------- NAT (cfg)
     def _ip_nat(self, parts):

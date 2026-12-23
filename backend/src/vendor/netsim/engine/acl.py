@@ -31,6 +31,7 @@ class AclEntry:
     src_port_op: Optional[str] = None
     src_port: Optional[int] = None
     log: bool = False
+    log_input: bool = False
 
     def text(self) -> str:
         if self.proto == "_std":  # standard ACL: source only, no protocol keyword
@@ -41,7 +42,9 @@ class AclEntry:
         parts.append(_addr_text(self.dst, self.dst_wild))
         if self.dst_port_op and self.dst_port is not None:
             parts.append(f"{self.dst_port_op} {self.dst_port}")
-        if self.log:
+        if self.log_input:
+            parts.append("log-input")
+        elif self.log:
             parts.append("log")
         return " ".join(parts)
 

@@ -131,6 +131,22 @@ test("review explains missing CLI mode transitions in imported solutions", () =>
   assert.ok(row.errors.some(issue => issue.includes("finish the solution with end")));
 });
 
+test("review identifies unsupported CCNA commands and undeclared interfaces before simulation", () => {
+  const response = { attachment() { return this; }, json(value) { this.body = value; return this; } };
+  downloadLabTemplate({}, response);
+  const lab = structuredClone(response.body.labs[0]);
+  lab.devices[0].type = "switch";
+  lab.devices[0].initialConfig = "enable\nconfigure terminal\ninterface Vlan100\nip address 10.0.100.1 255.255.255.0\nexit\nip route 0.0.0.0 0.0.0.0 10.0.0.2\nend";
+  lab.tasks[0].device = lab.devices[0].name;
+  lab.tasks[0].hint = "enable\nping 10.0.0.2";
+  lab.tasks[0].rules = [{ type: "ping", value: "10.0.0.2" }];
+  const [row] = parseLabJson(Buffer.from(JSON.stringify({ labs: [lab] })), "Cisco", "CCNA");
+  assert.ok(row.errors.some(issue => issue.includes("Vlan100, which is missing")));
+  assert.ok(row.errors.some(issue => issue.includes("Layer 3 switch static routing")));
+  assert.ok(row.errors.some(issue => issue.includes("ping from a switch")));
+  assert.match(response.body._guide.sourceFeatureNotes.stillUnsupported.join(" "), /router 802\.1Q subinterfaces/);
+});
+
 test("unrecognized PDF items preserve pages and require topology and grading configuration", () => {
   const rows = extractedLabCandidates([
     { page: 1, text: "Item 1 of 2. Configure VLAN 10 on SW1." },

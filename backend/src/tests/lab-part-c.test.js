@@ -51,6 +51,46 @@ test("Part C switch ACL, VTY and DHCP snooping commands validate and grade", { t
   assert.match(command.output, /ip dhcp snooping verify mac-address/);
 });
 
+test("reference verification names the failed outcome check", { timeout: 30000 }, async () => {
+  const broken = structuredClone(lab);
+  broken.tasks[2].rules[0].expect = "success";
+  const result = await verifyLabCandidate({ definition: broken, inventoryIssues: [], reviewed: false });
+  assert.equal(result.verification.status, "FAILED");
+  assert.ok(result.verification.issues.some(issue => issue.includes("reference fails ping 10.0.0.3")));
+});
+
+test("router traceroute shows the actual routed hops", { timeout: 30000 }, async () => {
+  const definition = validateLab({
+    engine: "netsim-v1", title: "Router traceroute", category: "Cisco", subcategory: "CCNA", access: "FREE", durationMinutes: 30,
+    devices: [
+      { name: "R1", type: "router", interfaces: { "Ethernet0/0": { status: "up", ip: "10.0.12.1/30" } }, initialConfig: "enable\nconfigure terminal\nip route 10.0.30.0 255.255.255.0 10.0.12.2\nend" },
+      { name: "R2", type: "router", interfaces: { "Ethernet0/0": { status: "up", ip: "10.0.12.2/30" }, "Ethernet0/1": { status: "up", ip: "10.0.23.2/30" } }, initialConfig: "enable\nconfigure terminal\nip route 10.0.30.0 255.255.255.0 10.0.23.3\nend" },
+      { name: "R3", type: "router", interfaces: { "Ethernet0/0": { status: "up", ip: "10.0.23.3/30" }, "Ethernet0/1": { status: "up", ip: "10.0.30.1/24" } }, initialConfig: "enable\nconfigure terminal\nip route 10.0.12.0 255.255.255.252 10.0.23.2\nend" },
+      { name: "PC1", type: "host", gateway: "10.0.30.1", interfaces: { eth0: { status: "up", ip: "10.0.30.10/24" } }, console: false },
+    ],
+    links: [
+      { fromDevice: "R1", fromInterface: "Ethernet0/0", toDevice: "R2", toInterface: "Ethernet0/0" },
+      { fromDevice: "R2", fromInterface: "Ethernet0/1", toDevice: "R3", toInterface: "Ethernet0/0" },
+      { fromDevice: "R3", fromInterface: "Ethernet0/1", toDevice: "PC1", toInterface: "eth0" },
+    ],
+    tasks: [{ device: "R1", text: "Save the route.", points: 10, hint: "enable\nwrite memory", rules: [{ type: "saved" }] }],
+  });
+  const response = await simulate(definition, {}, "command", { device: "R1", command: "traceroute 10.0.30.10" });
+  assert.match(response.output, /1\s+10\.0\.12\.2[\s\S]*2\s+10\.0\.23\.3[\s\S]*3\s+10\.0\.30\.10/);
+});
+
+test("ACL log-input is retained for configuration grading", { timeout: 30000 }, async () => {
+  const withLogInput = structuredClone(lab);
+  withLogInput.tasks[0].hint = withLogInput.tasks[0].hint.replace("deny icmp any any", "deny icmp any any log-input");
+  const definition = validateLab(withLogInput);
+  const checked = await simulate(definition, {}, "validate");
+  assert.deepEqual(checked.errors, []);
+  assert.equal(checked.score, 100);
+  const journal = withLogInput.tasks[0].hint.split("\n").map(command => ({ device: "SW1", command }));
+  const output = await simulate(definition, { journal }, "command", { device: "SW1", command: "show running-config" });
+  assert.match(output.output, /deny icmp any any log-input/);
+});
+
 test("all 19 Part C source items import as simulator-verified drafts with source gaps visible", { timeout: 180000 }, async () => {
   const file = fileURLToPath(new URL("../../../docs/import-examples/ccna-part-c-19.json", import.meta.url));
   const document = parseLabJsonDocument(readFileSync(file), "Cisco", "CCNA");

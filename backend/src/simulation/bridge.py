@@ -18,7 +18,7 @@ from engine.cli import CLISession, CONFIG, CONFIG_IF, PRIV, USER
 from engine import acl as acl_mod
 from engine.clihelp import context_help
 from engine.labs import grade_lab
-from engine.packet import IpPacket, IcmpMessage, PROTO_ICMP, ICMP_ECHO_REQUEST, ICMP_ECHO_REPLY, DHCP_DISCOVER, DHCP_REQUEST, ETHERTYPE_IPV4
+from engine.packet import IpPacket, IcmpMessage, PROTO_ICMP, ICMP_ECHO_REQUEST, ICMP_ECHO_REPLY, ICMP_TIME_EXCEEDED, DHCP_DISCOVER, DHCP_REQUEST, ETHERTYPE_IPV4
 from ccna_extensions import CCNAConsole, CONFIG_LINE, allows, channel_ok, router_id, extra_rule
 
 
@@ -85,10 +85,36 @@ class WiredNetwork(Network):
         received = sum(r["reply"] for r in results)
         return {"ok": True, "sent": count, "received": received, "loss_pct": (count - received) / count * 100, "results": results}
 
+    def traceroute(self, src, dst_ip, max_hops=15):
+        router = self.devices.get(src)
+        if not isinstance(router, Router):
+            return super().traceroute(src, dst_ip, max_hops)
+        self.compute_spanning_tree(); self.compute_ospf()
+        hops = []
+        for ttl in range(1, max_hops + 1):
+            route = self._route_lookup(router, dst_ip)
+            if route is None:
+                return {"ok": False, "error": f"{src} has no route to {dst_ip}"}
+            port, next_hop = route
+            ctx, queue, capture = {"echo_replies": [], "ttl_exceeded": [], "step": [0]}, deque(), []
+            for device in self.devices.values():
+                if hasattr(device, "pending"): device.pending.clear()
+            probe = IpPacket(src_ip=port.ip, dst_ip=dst_ip, protocol=PROTO_ICMP,
+                             payload=IcmpMessage(ICMP_ECHO_REQUEST, identifier=1, sequence=ttl), ttl=ttl)
+            self._send_or_arp(router, port, next_hop, probe, capture, queue, ctx)
+            self._run(queue, capture, ctx)
+            if any(packet.payload.icmp_type == ICMP_ECHO_REPLY for packet in ctx["echo_replies"]):
+                hops.append({"ttl": ttl, "hop": dst_ip})
+                return {"ok": True, "src": src, "dst": dst_ip, "reached": True, "hops": hops}
+            hops.append({"ttl": ttl, "hop": ctx["ttl_exceeded"][0] if ctx["ttl_exceeded"] else None})
+        return {"ok": True, "src": src, "dst": dst_ip, "reached": False, "hops": hops}
+
     def _router_process(self, router, iface, frame, capture, queue, ctx):
         packet = frame.payload
-        if frame.ethertype == ETHERTYPE_IPV4 and isinstance(packet, IpPacket) and isinstance(packet.payload, IcmpMessage) and packet.payload.icmp_type == ICMP_ECHO_REPLY and frame.dst_mac == iface.mac and any(p.ip == packet.dst_ip for p in router.interfaces.values()):
-            if not iface.acl_in or self._acl_permit(router, iface.acl_in, packet): ctx["echo_replies"].append(packet)
+        if frame.ethertype == ETHERTYPE_IPV4 and isinstance(packet, IpPacket) and isinstance(packet.payload, IcmpMessage) and packet.payload.icmp_type in (ICMP_ECHO_REPLY, ICMP_TIME_EXCEEDED) and frame.dst_mac == iface.mac and any(p.ip == packet.dst_ip for p in router.interfaces.values()):
+            if not iface.acl_in or self._acl_permit(router, iface.acl_in, packet):
+                if packet.payload.icmp_type == ICMP_ECHO_REPLY: ctx["echo_replies"].append(packet)
+                else: ctx.setdefault("ttl_exceeded", []).append(packet.src_ip)
             return
         return super()._router_process(router, iface, frame, capture, queue, ctx)
     def l2_reachable(self, source, target):
@@ -309,6 +335,19 @@ class Console(CCNAConsole, CLISession):
             return f"Success rate is {100 - result['loss_pct']:.0f} percent ({result['received']}/{result['sent']})"
         return super()._ping(parts)
 
+    def _traceroute(self, parts):
+        if isinstance(self.device, Router) and len(parts) == 2 and ":" not in parts[1]:
+            result = self.network.traceroute(self.device.name, parts[1])
+            if not result["ok"]:
+                return f"% {result['error']}"
+            rows = [f"Tracing the route to {parts[1]}"]
+            for hop in result["hops"]:
+                rows.append(f"  {hop['ttl']:<3} {hop['hop'] or '* * *  Request timed out'}")
+            if not result["reached"]:
+                rows.append("  (destination not reached)")
+            return "\n".join(rows)
+        return super()._traceroute(parts)
+
     def execute(self, line):
         line = line.strip()
         parts = line.lower().split()
@@ -515,6 +554,15 @@ def main(data):
             if not added and not removed and not task["rules"]:
                 errors.append(f"Task {task['id']}: reference commands make no graded configuration change; add an outcome check if this task tests behavior")
         report = main({"lab": lab, "journal": journal, "operation": "grade"})
+        for task, outcome in zip(lab["tasks"], report["tasks"]):
+            if outcome["passed"]:
+                continue
+            for rule in task["rules"]:
+                if not check_rule(net, consoles, task["device"], rule):
+                    label = rule["type"]
+                    if rule.get("value"):
+                        label += f" {rule['value']}"
+                    errors.append(f"Task {task['id']} ({task['device']}): reference fails {label}")
         return {"score": report["score"], "tasks": report["tasks"], "errors": errors, "valid": not errors and report["score"] == 100}
     if operation == "command":
         cli = consoles[data["device"]]
