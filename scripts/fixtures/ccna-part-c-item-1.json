@@ -1,0 +1,375 @@
+{
+  "version": 2,
+  "sourceInventory": {
+    "totalExercises": 19,
+    "excluded": [
+      {
+        "sourceId": "part-c-2",
+        "title": "Part C item 2",
+        "sourcePages": [
+          1,
+          2
+        ],
+        "reason": "Not yet converted; NTP, DHCP relay and SSH/RSA behavior still need implementation."
+      },
+      {
+        "sourceId": "part-c-3",
+        "title": "Part C item 3",
+        "sourcePages": [
+          2,
+          3
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-4",
+        "title": "Part C item 4",
+        "sourcePages": [
+          3
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-5",
+        "title": "Part C item 5",
+        "sourcePages": [
+          4
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-6",
+        "title": "Part C item 6",
+        "sourcePages": [
+          4,
+          5
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-7",
+        "title": "Part C item 7",
+        "sourcePages": [
+          5
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-8",
+        "title": "Part C item 8",
+        "sourcePages": [
+          6
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-9",
+        "title": "Part C item 9",
+        "sourcePages": [
+          6,
+          7
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-10",
+        "title": "Part C item 10",
+        "sourcePages": [
+          7,
+          8
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-11",
+        "title": "Part C item 11",
+        "sourcePages": [
+          8,
+          9
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-12",
+        "title": "Part C item 12",
+        "sourcePages": [
+          9,
+          10
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-13",
+        "title": "Part C item 13",
+        "sourcePages": [
+          10
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-14",
+        "title": "Part C item 14",
+        "sourcePages": [
+          11
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-15",
+        "title": "Part C item 15",
+        "sourcePages": [
+          12
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-16",
+        "title": "Part C item 16",
+        "sourcePages": [
+          12,
+          13
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-17",
+        "title": "Part C item 17",
+        "sourcePages": [
+          13,
+          14
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-18",
+        "title": "Part C item 18",
+        "sourcePages": [
+          14
+        ],
+        "reason": "Not yet converted or verified against the source."
+      },
+      {
+        "sourceId": "part-c-19",
+        "title": "Part C item 19",
+        "sourcePages": [
+          15
+        ],
+        "reason": "Not yet converted or verified against the source."
+      }
+    ]
+  },
+  "labs": [
+    {
+      "sourceId": "part-c-1",
+      "sourcePages": [
+        1
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 1: ACL, local VTY and DHCP snooping",
+      "instructions": "All physical links are in place. Configure the named ACL, local VTY access and DHCP snooping on the specified switches. Save the configurations after completing the tasks.",
+      "topology": "R1 connects to the Internet and SW1. SW1 connects to SW2 and SW3; SW2 also connects to SW3. PC1 (VLAN 100) and PC2 (VLAN 200) connect to SW3.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "console": false,
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up",
+              "ip": "209.165.202.2/30"
+            },
+            "Ethernet0/1": {
+              "status": "up",
+              "ip": "10.1.0.2/30"
+            }
+          }
+        },
+        {
+          "name": "Internet",
+          "type": "host",
+          "console": false,
+          "interfaces": {
+            "eth0": {
+              "status": "up",
+              "ip": "209.165.202.1/30"
+            }
+          }
+        },
+        {
+          "name": "SW1",
+          "type": "switch",
+          "console": false,
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW2",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW3",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            },
+            "Ethernet0/3": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "PC1",
+          "type": "host",
+          "console": false,
+          "gateway": "10.10.0.1",
+          "interfaces": {
+            "eth0": {
+              "status": "up",
+              "ip": "10.10.0.2/24"
+            }
+          }
+        },
+        {
+          "name": "PC2",
+          "type": "host",
+          "console": false,
+          "gateway": "10.10.1.1",
+          "interfaces": {
+            "eth0": {
+              "status": "up",
+              "ip": "10.10.1.2/24"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "Internet",
+          "toInterface": "eth0"
+        },
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW1",
+          "toInterface": "Ethernet0/1"
+        },
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "SW2",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/2",
+          "toDevice": "SW3",
+          "toInterface": "Ethernet0/2"
+        },
+        {
+          "fromDevice": "SW2",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW3",
+          "toInterface": "Ethernet0/1"
+        },
+        {
+          "fromDevice": "SW3",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "PC1",
+          "toInterface": "eth0"
+        },
+        {
+          "fromDevice": "SW3",
+          "fromInterface": "Ethernet0/3",
+          "toDevice": "PC2",
+          "toInterface": "eth0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "SW3",
+          "text": "Create extended named ACL TELNET_ACL. Permit HTTP from VLAN 200, block other HTTP, block Telnet from PC1, and permit remaining traffic. Apply it inbound on Ethernet0/0 and Ethernet0/3.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip access-list extended TELNET_ACL\npermit tcp 10.10.1.0 0.0.0.255 any eq 80\ndeny tcp any any eq 80\ndeny tcp host 10.10.0.2 any eq telnet\npermit ip any any\nexit\ninterface range e0/0,e0/3\nip access-group TELNET_ACL in\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW2",
+          "text": "Create local user WebTech with privilege 15, scrypt secret G0ld3n, and allow Telnet with local login on VTY lines 0–4.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nusername WebTech privilege 15 algorithm-type scrypt secret G0ld3n\nline vty 0 4\nlogin local\ntransport input telnet\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW3",
+          "text": "Enable DHCP snooping on VLANs 100 and 200 and verify client MAC addresses.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip dhcp snooping vlan 100,200\nip dhcp snooping verify mac-address\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "engine:netsim-v1",
+          "device:router",
+          "device:switch",
+          "device:host",
+          "interaction:console",
+          "interaction:physical-links",
+          "feature:switch-ipv4-acl",
+          "feature:local-vty",
+          "feature:dhcp-snooping-mac-verification",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Confirm SW3 Ethernet0/0 and Ethernet0/3 ACL placement against the source topology.",
+          "The Internet cloud is represented as a host because the simulator has no Internet cloud node."
+        ],
+        "unresolvedRequirements": [
+          "The PDF says routing is preconfigured on the network devices. This JSON does not reproduce routed switch interfaces or the complete preconfigured routing state.",
+          "VTY Telnet login is modeled as configuration only; no interactive Telnet service is provided."
+        ]
+      }
+    }
+  ]
+}

@@ -15,14 +15,57 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "vendor" / 
 from engine.simulator import Network
 from engine.models import Host, Router, Switch
 from engine.cli import CLISession, CONFIG, CONFIG_IF, PRIV, USER
+from engine import acl as acl_mod
 from engine.clihelp import context_help
 from engine.labs import grade_lab
-from engine.packet import IpPacket, IcmpMessage, PROTO_ICMP, ICMP_ECHO_REQUEST, ICMP_ECHO_REPLY, ETHERTYPE_IPV4
-from ccna_extensions import CCNAConsole, allows, channel_ok, router_id, extra_rule
+from engine.packet import IpPacket, IcmpMessage, PROTO_ICMP, ICMP_ECHO_REQUEST, ICMP_ECHO_REPLY, DHCP_DISCOVER, DHCP_REQUEST, ETHERTYPE_IPV4
+from ccna_extensions import CCNAConsole, CONFIG_LINE, allows, channel_ok, router_id, extra_rule
 
 
 class WiredNetwork(Network):
     """OSPF neighbours must share a wired L2 path, not just an IP subnet."""
+    def dhcp_request(self, client_name, interface_name=None):
+        client = self.devices.get(client_name)
+        if isinstance(client, Host) and interface_name is None:
+            direct = super().dhcp_request(client_name)
+            if direct: return direct
+            client_port = client.primary
+        elif isinstance(client, Router) and interface_name:
+            client_port = client.get_interface(interface_name)
+        else:
+            return None
+        if client_port is None or not client_port.is_up:
+            return None
+        peer = client_port.peer()
+        if peer is None:
+            return None
+        server = None
+        pool = None
+        if isinstance(peer.device, Router):
+            server, pool = peer.device, self._find_pool(peer.device, peer)
+        elif isinstance(peer.device, Switch):
+            switch = peer.device
+            relay_ports = [peer, switch.get_interface(f"Vlan{peer.vlan}")]
+            for relay in relay_ports:
+                if relay is None: continue
+                helper = getattr(switch, "helper_addresses", {}).get(relay.name)
+                owner = self.find_ip_owner(helper) if helper else None
+                if (owner and isinstance(owner[0], Router) and owner[1].peer()
+                        and owner[1].peer().device is switch):
+                    server = owner[0]
+                    pool = self._find_pool(server, relay)
+                    if pool: break
+        if server is None or pool is None:
+            return None
+        assigned = self._dhcp_allocate(server, pool, client_port.mac)
+        if assigned is None:
+            return None
+        lease = {"ip": assigned, "prefix": pool.prefix, "gateway": pool.gateway, "dns": pool.dns}
+        client_port.set_ip(assigned, str(pool.prefix))
+        if isinstance(client, Host):
+            client.gateway, client.dhcp_lease = pool.gateway, lease
+        return lease
+
     def ping(self, source, destination, count=1):
         dev = self.devices.get(source)
         if not isinstance(dev, Router): return super().ping(source, destination, count)
@@ -162,6 +205,9 @@ class WiredNetwork(Network):
             if port.channel_group is not None and not channel_ok(port): return
             vlan = frame.vlan if frame.vlan is not None else port.vlan
             if not allows(port, vlan): return
+            if port.acl_out and frame.ethertype == ETHERTYPE_IPV4:
+                acl = port.device.acls.get(port.acl_out)
+                if acl is None or not acl_mod.evaluate(acl, frame.payload): return
             if port.mode == "trunk" and frame.vlan == port.vlan:
                 import copy
                 frame = copy.copy(frame); frame.vlan = None
@@ -195,7 +241,23 @@ class WiredNetwork(Network):
     def _switch_process(self, switch, iface, frame, capture, queue, ctx):
         vlan = frame.vlan if iface.mode == "trunk" and frame.vlan is not None else iface.vlan
         if vlan not in switch.vlans or not allows(iface, vlan) or (iface.channel_group is not None and not channel_ok(iface)): return
+        if iface.acl_in and frame.ethertype == ETHERTYPE_IPV4:
+            acl = switch.acls.get(iface.acl_in)
+            if acl is None or not acl_mod.evaluate(acl, frame.payload): return
         return super()._switch_process(switch, iface, frame, capture, queue, ctx)
+
+    def _snoop_inspect(self, switch, iface, frame, vlan):
+        from engine.packet import DhcpMessage
+        if (getattr(switch, "dhcp_verify_mac", False) and switch.dhcp_snooping
+                and (not switch.dhcp_snoop_vlans or vlan in switch.dhcp_snoop_vlans)
+                and frame.ethertype == ETHERTYPE_IPV4
+                and isinstance(frame.payload.payload, DhcpMessage)
+                and frame.payload.payload.client_mac != frame.src_mac
+                and frame.payload.payload.msg_type in (DHCP_DISCOVER, DHCP_REQUEST)):
+            switch.security_log.append({"kind": "dhcp-snoop", "interface": iface.name,
+                                        "detail": "DHCP client MAC verification failed"})
+            return False
+        return super()._snoop_inspect(switch, iface, frame, vlan)
 
 
 class Console(CCNAConsole, CLISession):
@@ -209,6 +271,8 @@ class Console(CCNAConsole, CLISession):
     def prompt(self):
         if self.vlan_id is not None:
             return f"{self.device.hostname}(config-vlan)#"
+        if self.mode == CONFIG_LINE:
+            return f"{self.device.hostname}(config-line)#"
         return super().prompt
 
     def running(self):
@@ -216,7 +280,12 @@ class Console(CCNAConsole, CLISession):
         text = self._show_run()
         if isinstance(self.device, Switch):
             text += "\n" + "\n".join(f"vlan {v}\n name {n}\n!" for v, n in sorted(self.device.vlans.items()))
+            text += "\n" + "\n".join(self._acl_defs(indent=True))
         return self.ccna_running(text)
+
+    def _build_acl_entry(self, kind, action, tokens):
+        services = {"telnet": "23", "www": "80", "http": "80", "https": "443", "ssh": "22", "bootpc": "68", "bootps": "67"}
+        return super()._build_acl_entry(kind, action, [services.get(token.lower(), token) for token in tokens])
 
     def _show(self, parts):
         result = self.ccna_show(parts)
@@ -362,6 +431,14 @@ def check_rule(net, consoles, device, rule):
     if kind == "ping":
         result = net.ping(device, value, 2)
         return bool(result.get("ok")) and ((result["received"] == result["sent"]) if rule.get("expect", "success") == "success" else result["received"] == 0)
+    if kind == "dhcp_lease":
+        if isinstance(dev, Host):
+            lease = net.dhcp_request(device)
+        elif isinstance(dev, Router) and iface and getattr(iface, "dhcp_client", False):
+            lease = net.dhcp_request(device, iface.name)
+        else:
+            lease = None
+        return bool(lease) and (not value or ipaddress.IPv4Address(lease["ip"]) in ipaddress.IPv4Network(value, strict=False))
     if kind == "route": return grade_lab(net, [{"type": "route", "device": device, "network": value}])["passed"] == 1
     if kind == "ospf_route":
         net.compute_ospf()
@@ -396,7 +473,7 @@ def config_lines(console):
         if not canonical:
             continue
         if not line[0].isspace():
-            scope = canonical if canonical.startswith(("interface ", "vlan ", "router ", "ip dhcp pool ", "ip access-list ")) else "global"
+            scope = canonical if canonical.startswith(("interface ", "vlan ", "router ", "ip dhcp pool ", "ip access-list ", "line vty ")) else "global"
         lines.add(f"{scope}: {canonical}")
     return lines
 

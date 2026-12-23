@@ -433,7 +433,8 @@ class CLISession:
 
     def _named_acl_header(self, parts):
         """ip access-list standard|extended NAME -> enter config-acl."""
-        self._require_router("ip access-list")
+        if not isinstance(self.device, (Router, Switch)):
+            raise ValueError("ip access-list only valid on a router or switch")
         kind = _match(parts[2], "standard", "extended") if len(parts) >= 3 else None
         if kind not in ("standard", "extended") or len(parts) < 4:
             raise ValueError("Incomplete command")
@@ -460,12 +461,20 @@ class CLISession:
             raise ValueError("Incomplete command")
         proto = _match(toks[0], "ip", "icmp", "tcp", "udp") or toks[0]
         src, swild, rest = _parse_addr_spec(toks[1:])
+        src_port = None
+        if len(rest) >= 2 and _match(rest[0], "eq") == "eq":
+            src_port = int(rest[1]); rest = rest[2:]
         dst, dwild, rest = _parse_addr_spec(rest)
         port_op, port = None, None
         if rest and _match(rest[0], "eq") == "eq" and len(rest) >= 2:
             port_op, port = "eq", int(rest[1])
+            rest = rest[2:]
+        if rest and rest != ["log"]:
+            raise ValueError("Unsupported ACL options")
         return AclEntry(action=action, proto=proto, src=src, src_wild=swild,
-                        dst=dst, dst_wild=dwild, dst_port_op=port_op, dst_port=port)
+                        dst=dst, dst_wild=dwild, dst_port_op=port_op, dst_port=port,
+                        src_port_op="eq" if src_port is not None else None, src_port=src_port,
+                        log=rest == ["log"])
 
     # -------------------------------------------------------------- NAT (cfg)
     def _ip_nat(self, parts):

@@ -5,7 +5,7 @@ const fail = message => { throw new ApiError(400, message); };
 const ipv4 = v => typeof v === "string" && isIP(v) === 4;
 const cidr = v => typeof v === "string" && v.split("/").length === 2 && ipv4(v.split("/")[0]) && /^\d{1,2}$/.test(v.split("/")[1]) && Number(v.split("/")[1]) <= 32;
 const extraTypes = ["interface_ipv6", "vlan_name", "voice_vlan", "native_vlan", "allowed_vlans", "channel_group", "lldp_neighbor", "lldp_transmit", "lldp_receive", "cdp_enable", "ospf_process", "ospf_router_id", "ospf_priority", "ospf_interface", "ospf_network", "ospf_neighbor", "ospf_dr"];
-export const SUPPORTED_NETSIM_RULE_TYPES = ["vlan", "access_vlan", "trunk", "interface_up", "interface_ip", "static_route", "route", "ospf_route", "saved", "ping", "config", ...extraTypes];
+export const SUPPORTED_NETSIM_RULE_TYPES = ["vlan", "access_vlan", "trunk", "interface_up", "interface_ip", "static_route", "route", "ospf_route", "saved", "ping", "dhcp_lease", "config", ...extraTypes];
 const extraInterfaces = ["interface_ipv6", "voice_vlan", "native_vlan", "allowed_vlans", "channel_group", "lldp_neighbor", "lldp_transmit", "lldp_receive", "cdp_enable", "ospf_priority", "ospf_interface", "ospf_dr"];
 export function validateNetDefinition(input, devices, text) {
   if (!devices.some(d => d.console !== false)) fail("Allow console access to at least one device");
@@ -69,6 +69,7 @@ export function validateNetDefinition(input, devices, text) {
       if (["interface_ip", "static_route", "route", "ospf_route"].includes(type) && !cidr(value)) fail("Expected address must be IPv4/prefix");
       if (type === "static_route" && !ipv4(rule.nextHop)) fail("Enter a valid next-hop IPv4 address");
       if (type === "ping" && (!["host", "router"].includes(dev.type) || !ipv4(value))) fail("Connectivity checks require a PC or router and destination IPv4 address");
+      if (type === "dhcp_lease" && (!["host", "router"].includes(dev.type) || (value && !cidr(value)) || (dev.type === "router" && !iface))) fail("DHCP lease checks require a PC or router interface and optional IPv4 network/prefix");
       if (type === "static_route" && rule.distance !== undefined && (!Number.isInteger(rule.distance) || rule.distance < 1 || rule.distance > 255)) fail("Administrative distance must be 1–255");
       if (type === "ping" && rule.expect && !["success", "fail"].includes(rule.expect)) fail("Select reachable or blocked");
       if (type === "config" && (!value || /[\r\n]/.test(value))) fail("Enter one exact running-configuration line");

@@ -219,6 +219,7 @@ class Switch(Device):
         # 802.1X: global enable + local user database for supplicant auth
         self.dot1x_system: bool = False
         self.aaa_users: Dict[str, str] = {}
+        self.acls: Dict[str, dict] = {}
 
     @property
     def bridge_id(self) -> tuple:

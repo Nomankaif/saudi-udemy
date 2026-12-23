@@ -143,6 +143,17 @@ test("unrecognized PDF items preserve pages and require topology and grading con
   assert.ok(rows.every(row => !row.reviewed && row.errors.length && !row.definition.devices.length));
 });
 
+test("two numbered exercises on one scanned page become separate review rows", () => {
+  const rows = extractedLabCandidates([
+    { page: 1, text: "Item 1 of 19. Configure ACL. Answer A. Item 2 of 19. Configure NTP." },
+    { page: 2, text: "Item 2 of 19 continued. Configure DHCP relay. Item 3 of 19. Configure NAT." },
+  ], "Cisco", "CCNA");
+  assert.deepEqual(rows.map(row => row.sourceNumber), [1, 2, 3]);
+  assert.deepEqual(rows.map(row => row.sourcePages), [[1], [1, 2], [2]]);
+  assert.match(rows[1].sourceText, /Configure NTP/);
+  assert.doesNotMatch(rows[1].sourceText, /Configure ACL/);
+});
+
 test("import details give a single lab its entered name and preserve source task instructions", () => {
   const rows = extractedLabCandidates([{ page: 1, text: "Lab 1. Configure VLAN 10." }], "Cisco", "CCNA");
   const details = validateImportDetails({ title: "VLAN practice", instructions: "Work through the task.", access: "FREE", durationMinutes: 45, imageUrl: "/uploads/media/lab-cover.webp" });

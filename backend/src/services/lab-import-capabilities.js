@@ -5,6 +5,8 @@ export const LAB_IMPORT_CAPABILITIES = [
   "engine:netsim-v1",
   "device:router", "device:switch", "device:host",
   "interaction:console", "interaction:physical-links",
+  "feature:switch-ipv4-acl", "feature:local-vty", "feature:dhcp-snooping-mac-verification",
+  "feature:ntp-configuration", "feature:ssh-configuration", "feature:dhcp-relay-basic", "feature:dhcp-client-basic", "feature:dhcp-snooping-option82", "feature:switch-ospf-configuration", "feature:acl-log-configuration",
   ...SUPPORTED_NETSIM_RULE_TYPES.map(type => `rule:${type}`),
 ];
 
@@ -48,12 +50,29 @@ export function labCapabilityIssues(definition) {
     for (const task of Array.isArray(definition.tasks) ? definition.tasks : [])
       for (const rule of Array.isArray(task?.rules) ? task.rules : [])
         if (rule?.type) used.push(`rule:${rule.type}`);
+    const commands = [
+      ...(Array.isArray(definition.devices) ? definition.devices : []).map(device => ({ device, text: device?.initialConfig || "" })),
+      ...(Array.isArray(definition.tasks) ? definition.tasks : []).map(task => ({ device: (Array.isArray(definition.devices) ? definition.devices : []).find(device => device?.name === task?.device), text: task?.hint || "" })),
+    ];
+    for (const { device, text } of commands) {
+      if (device?.type === "switch" && /(?:^|\n)\s*(?:ip access-list |ip access-group )/im.test(text)) used.push("feature:switch-ipv4-acl");
+      if (device?.type === "switch" && /(?:^|\n)\s*router ospf \d+/im.test(text)) used.push("feature:switch-ospf-configuration");
+      if (/(?:^|\n)\s*(?:permit|deny)\s+\S+\s+[^\n]*\s+log\s*$/im.test(text)) used.push("feature:acl-log-configuration");
+      if (/(?:^|\n)\s*(?:line vty |username \S+ privilege \d+ algorithm-type (?:scrypt|sha256) secret )/im.test(text)) used.push("feature:local-vty");
+      if (/(?:^|\n)\s*ip dhcp snooping verify mac-address\b/im.test(text)) used.push("feature:dhcp-snooping-mac-verification");
+      if (/(?:^|\n)\s*ntp (?:server|master|source)\b/im.test(text)) used.push("feature:ntp-configuration");
+      if (/(?:^|\n)\s*(?:ip ssh |crypto key generate rsa |ip domain-name )/im.test(text)) used.push("feature:ssh-configuration");
+      if (/(?:^|\n)\s*ip helper-address\b/im.test(text)) used.push("feature:dhcp-relay-basic");
+      if (/(?:^|\n)\s*ip address dhcp\b/im.test(text)) used.push("feature:dhcp-client-basic");
+      if (/(?:^|\n)\s*no ip dhcp snooping information option\b/im.test(text)) used.push("feature:dhcp-snooping-option82");
+    }
     for (const capability of unique(used)) if (known.has(capability) && !declared.has(capability))
       issues.push(`Undeclared capability used by lab: ${capability}`);
   }
   if (definition?.engine !== "netsim-v1") issues.push("Unsupported import engine: verified imports require netsim-v1");
   for (const [index, task] of (Array.isArray(definition?.tasks) ? definition.tasks : []).entries()) {
-    if (!task?.hint?.trim()) issues.push(`Task ${index + 1}: add executable reference solution commands in hint`);
+    if (!task?.hint?.trim() && !(Array.isArray(task?.rules) && task.rules.length))
+      issues.push(`Task ${index + 1}: add executable reference solution commands in hint or an explicit outcome check`);
   }
   return unique(issues);
 }

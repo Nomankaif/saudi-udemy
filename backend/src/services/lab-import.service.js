@@ -106,11 +106,15 @@ export function knownCcnaLabCandidates(category, subcategory) {
 export function extractedLabCandidates(pages, category, subcategory) {
   const groups = [];
   for (const page of pages) {
-    const match = page.text.match(/\bItem\s*(\d{1,3})\s*(?:of|0f)\s*\d{1,3}\b/i) || page.text.match(/\bLab\s*(\d{1,3})\b/i);
-    const number = match ? Number(match[1]) : null;
-    if (number && (!groups.length || groups.at(-1).number !== number)) groups.push({ number, pages: [] });
-    if (!groups.length) groups.push({ number: 1, pages: [] });
-    groups.at(-1).pages.push(page);
+    const headers = [...page.text.matchAll(/\bItem\s*(\d{1,3})\s*(?:of|0f)\s*\d{1,3}\b/gi)];
+    const fragments = headers.length
+      ? headers.map((match, index) => ({ number: Number(match[1]), text: page.text.slice(match.index, headers[index + 1]?.index ?? page.text.length) }))
+      : [{ number: Number(page.text.match(/\bLab\s*(\d{1,3})\b/i)?.[1]) || groups.at(-1)?.number || 1, text: page.text }];
+    if (headers.length && headers[0].index > 0 && groups.length) groups.at(-1).pages.push({ page: page.page, text: page.text.slice(0, headers[0].index) });
+    for (const fragment of fragments) {
+      if (!groups.length || groups.at(-1).number !== fragment.number) groups.push({ number: fragment.number, pages: [] });
+      groups.at(-1).pages.push({ page: page.page, text: fragment.text });
+    }
   }
   return groups.slice(0, 100).map((group, index) => {
     const number = group.number || index + 1;
@@ -161,10 +165,14 @@ export async function processNextLabImport() {
           for (let page = 1; page <= totalPages; page++) {
             let text = clean((await parser.getText({ partial: [page] })).text.replace(/--\s*\d+\s+of\s+\d+\s*--/g, ""));
             if (text.length < 30) {
-              worker ||= await createWorker("eng", 1, { langPath: languagePath, cacheMethod: "none" });
-              const screenshot = (await parser.getScreenshot({ partial: [page], desiredWidth: 1500, imageDataUrl: false })).pages[0].data;
+              if (!worker) {
+                worker = await createWorker("eng", 1, { langPath: languagePath, cacheMethod: "none" });
+                await worker.setParameters({ tessedit_pageseg_mode: 11 });
+              }
+              const screenshot = (await parser.getScreenshot({ partial: [page], desiredWidth: 3000, imageDataUrl: false })).pages[0].data;
               const info = await sharp(screenshot).metadata();
-              const crop = await sharp(screenshot).extract({ left: 0, top: 0, width: Math.round(info.width * 0.72), height: Math.round(info.height * 0.9) }).resize({ width: 1900 }).grayscale().normalize().png().toBuffer();
+              const left = Math.round(info.width * 0.11);
+              const crop = await sharp(screenshot).extract({ left, top: 0, width: Math.round(info.width * 0.80), height: info.height }).grayscale().normalize().threshold(150).png().toBuffer();
               text = clean((await worker.recognize(crop)).data.text);
             }
             pages.push({ page, text });

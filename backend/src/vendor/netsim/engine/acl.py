@@ -28,14 +28,21 @@ class AclEntry:
     dst_wild: str = "255.255.255.255"
     dst_port_op: Optional[str] = None  # "eq" (only operator modelled)
     dst_port: Optional[int] = None
+    src_port_op: Optional[str] = None
+    src_port: Optional[int] = None
+    log: bool = False
 
     def text(self) -> str:
         if self.proto == "_std":  # standard ACL: source only, no protocol keyword
             return f"{self.action} {_addr_text(self.src, self.src_wild)}"
-        parts = [self.action, self.proto, _addr_text(self.src, self.src_wild),
-                 _addr_text(self.dst, self.dst_wild)]
+        parts = [self.action, self.proto, _addr_text(self.src, self.src_wild)]
+        if self.src_port_op and self.src_port is not None:
+            parts.append(f"{self.src_port_op} {self.src_port}")
+        parts.append(_addr_text(self.dst, self.dst_wild))
         if self.dst_port_op and self.dst_port is not None:
             parts.append(f"{self.dst_port_op} {self.dst_port}")
+        if self.log:
+            parts.append("log")
         return " ".join(parts)
 
 
@@ -74,6 +81,9 @@ def entry_matches(entry: AclEntry, packet: "IpPacket") -> bool:
         return False
     if entry.dst_port_op == "eq" and entry.dst_port is not None:
         if packet.dst_port != entry.dst_port:
+            return False
+    if entry.src_port_op == "eq" and entry.src_port is not None:
+        if packet.src_port != entry.src_port:
             return False
     return True
 

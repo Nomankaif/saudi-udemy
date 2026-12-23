@@ -9,6 +9,8 @@ import re
 from engine.models import Router, Switch
 from engine.cli import CONFIG, CONFIG_IF, CONFIG_ROUTER, PRIV, USER
 
+CONFIG_LINE = "config-line"
+
 
 def vlan_set(value):
     if value == "all": return set(range(1, 4095))
@@ -71,6 +73,8 @@ class CCNAConsole:
         lines = text.splitlines()
         result = []
         for line in lines:
+            if line.startswith("username ") and line.split()[1] in getattr(self.device, "local_user_config", {}):
+                continue
             result.append(line)
             if line.startswith("interface "):
                 p = self.device.get_interface(line[10:])
@@ -79,15 +83,43 @@ class CCNAConsole:
                     if p.mode == "trunk": result.append(f" switchport trunk native vlan {p.vlan}")
                     if getattr(p, "allowed_vlans", None) is not None: result.append(f" switchport trunk allowed vlan {vlan_text(p.allowed_vlans)}")
                     if getattr(p, "voice_vlan", None): result.append(f" switchport voice vlan {p.voice_vlan}")
+                    if p.acl_in: result.append(f" ip access-group {p.acl_in} in")
+                    if p.acl_out: result.append(f" ip access-group {p.acl_out} out")
                 if getattr(p, "ipv6_enabled", False): result.append(" ipv6 enable")
                 for key in ("lldp_transmit", "lldp_receive", "cdp_enable"):
                     if not getattr(p, key, True): result.append(" no " + key.replace("_", " "))
                 if getattr(p, "ospf_priority", 1) != 1: result.append(f" ip ospf priority {p.ospf_priority}")
                 if getattr(p, "ospf_process", None) is not None: result.append(f" ip ospf {p.ospf_process} area {p.ospf_area}")
+                helper = getattr(self.device, "helper_addresses", {}).get(p.name)
+                if helper: result.append(f" ip helper-address {helper}")
+                if getattr(p, "dhcp_client", False): result.append(" ip address dhcp")
             if line.startswith("router ospf ") and getattr(self.device, "ospf_router_id", None):
                 result.append(f" router-id {self.device.ospf_router_id}")
         if getattr(self.device, "lldp_run", False): result.append("lldp run")
         if not getattr(self.device, "cdp_run", True): result.append("no cdp run")
+        if isinstance(self.device, Switch) and getattr(self.device, "dhcp_verify_mac", False):
+            result.append("ip dhcp snooping verify mac-address")
+        if isinstance(self.device, Switch) and getattr(self.device, "dhcp_option82", True) is False:
+            result.append("no ip dhcp snooping information option")
+        result.extend(getattr(self.device, "local_user_config", {}).values())
+        if getattr(self.device, "domain_name", None): result.append(f"ip domain-name {self.device.domain_name}")
+        if getattr(self.device, "ssh_version", None): result.append(f"ip ssh version {self.device.ssh_version}")
+        if getattr(self.device, "ssh_timeout", None): result.append(f"ip ssh time-out {self.device.ssh_timeout}")
+        if getattr(self.device, "rsa_bits", None): result.append(f"crypto key generate rsa modulus {self.device.rsa_bits}")
+        if getattr(self.device, "ntp_master", None): result.append(f"ntp master {self.device.ntp_master}")
+        if getattr(self.device, "ntp_source", None): result.append(f"ntp source {self.device.ntp_source}")
+        for server in sorted(getattr(self.device, "ntp_servers", set())): result.append(f"ntp server {server}")
+        if isinstance(self.device, Switch) and getattr(self.device, "ospf_pid", None) is not None:
+            result.append(f"router ospf {self.device.ospf_pid}")
+            for network, prefix, area in getattr(self.device, "ospf_networks", []):
+                wildcard = ip.IPv4Address(0xffffffff ^ int(ip.IPv4Network(f"{network}/{prefix}").netmask))
+                result.append(f" network {network} {wildcard} area {area}")
+            result.append("!")
+        for span, settings in sorted(getattr(self.device, "vty_lines", {}).items()):
+            result.append(f"line vty {span}")
+            for command, value in settings.items():
+                result.append(f" {command} {value}")
+            result.append("!")
         # Rewrite static route distance without changing upstream tuple shape.
         distances = getattr(self.device, "route_distances", {})
         for index, line in enumerate(result):
@@ -111,9 +143,98 @@ class CCNAConsole:
             hits = [c for c in options if c.startswith(prefix)]
             if hits and prefix: return "\n".join("  " + c[len(prefix):].strip() + "  CCNA configuration" for c in hits)
             return None
+        if self.mode == CONFIG_LINE:
+            if p[0] == "end":
+                self.mode, self.line_span = PRIV, None
+                return ""
+            if p[0] == "exit":
+                self.mode, self.line_span = CONFIG, None
+                return ""
+            settings = self.device.vty_lines[self.line_span]
+            if p == ["login", "local"]:
+                settings["login"] = "local"; return ""
+            if p[:2] == ["transport", "input"] and len(p) >= 3 and set(p[2:]) <= {"ssh", "telnet", "none", "all"}:
+                settings["transport input"] = " ".join(p[2:]); return ""
+            if p == ["no", "transport", "input"]:
+                settings.pop("transport input", None); return ""
+            if p[:1] == ["exec-timeout"] and len(p) == 3 and all(value.isdigit() for value in p[1:]):
+                minutes, seconds = map(int, p[1:])
+                if minutes > 35791 or seconds > 59: raise ValueError("Use exec-timeout MINUTES SECONDS")
+                settings["exec-timeout"] = f"{minutes} {seconds}"
+                return ""
+            if p[0] == "password" and len(p) == 2:
+                settings["password"] = line.split()[1]; return ""
+            if p[:2] == ["privilege", "level"] and len(p) == 3 and p[2].isdigit() and 0 <= int(p[2]) <= 15:
+                settings["privilege level"] = p[2]; return ""
+            raise ValueError("Unsupported VTY configuration command")
         if p[0] in ("end", "exit"):
             self.range_ports = []
             return None
+        if self.mode == CONFIG and p[:2] == ["line", "vty"]:
+            if len(p) != 4 or not p[2].isdigit() or not p[3].isdigit() or not 0 <= int(p[2]) <= int(p[3]) <= 15:
+                raise ValueError("Use line vty START END, within 0–15")
+            self.device.vty_lines = getattr(self.device, "vty_lines", {})
+            self.line_span = f"{p[2]} {p[3]}"
+            self.device.vty_lines.setdefault(self.line_span, {})
+            self.mode = CONFIG_LINE
+            return ""
+        if self.mode == CONFIG and p[0] == "username":
+            match = re.fullmatch(r"username\s+([A-Za-z][A-Za-z0-9_-]{0,30})\s+privilege\s+(\d{1,2})\s+algorithm-type\s+(scrypt|sha256)\s+secret\s+(\S+)", line, re.I)
+            if match and 0 <= int(match[2]) <= 15:
+                self.device.aaa_users[match[1]] = match[4]
+                self.device.local_user_config = getattr(self.device, "local_user_config", {})
+                self.device.local_user_config[match[1]] = f"username {match[1]} privilege {int(match[2])} algorithm-type {match[3].lower()} secret {match[4]}"
+                return ""
+        if self.mode == CONFIG and p[:2] == ["ip", "domain-name"] and len(p) == 3:
+            self.device.domain_name = p[2]; return ""
+        if self.mode == CONFIG and p[:3] == ["no", "ip", "ssh"] and p[3:] == ["version", "2"]:
+            self.device.ssh_version = None; return ""
+        if self.mode == CONFIG and p[:2] == ["ip", "ssh"]:
+            if p[2:] == ["version", "2"]:
+                self.device.ssh_version = 2; return ""
+            if len(p) == 4 and p[2] == "time-out" and p[3].isdigit() and 1 <= int(p[3]) <= 120:
+                self.device.ssh_timeout = int(p[3]); return ""
+            raise ValueError("Use ip ssh version 2 or ip ssh time-out 1–120")
+        if self.mode == CONFIG and p[:4] == ["crypto", "key", "generate", "rsa"]:
+            if len(p) != 6 or p[4] != "modulus" or not p[5].isdigit() or int(p[5]) not in (1024, 2048, 3072, 4096):
+                raise ValueError("Use crypto key generate rsa modulus 2048")
+            self.device.rsa_bits = int(p[5]); return ""
+        if self.mode == CONFIG and p[0] == "ntp":
+            if len(p) == 3 and p[1] == "server":
+                address = str(ip.IPv4Address(p[2]))
+                self.device.ntp_servers = getattr(self.device, "ntp_servers", set())
+                self.device.ntp_servers.add(address); return ""
+            if len(p) == 3 and p[1] == "master" and p[2].isdigit() and 1 <= int(p[2]) <= 15:
+                self.device.ntp_master = int(p[2]); return ""
+            if len(p) in (3, 4) and p[1] == "source":
+                if not re.fullmatch(r"(?:loopback|lo)\s*\d+", " ".join(p[2:])):
+                    raise ValueError("Use ntp source LoopbackN")
+                self.device.ntp_source = line.split(maxsplit=2)[2]; return ""
+            raise ValueError("Use ntp server, ntp master or ntp source")
+        if self.mode == CONFIG and p[:4] == ["no", "ip", "dhcp", "snooping"] and p[4:] == ["information", "option"]:
+            if not isinstance(self.device, Switch): raise ValueError("DHCP snooping requires a switch")
+            self.device.dhcp_option82 = False; return ""
+        if self.mode == CONFIG_IF and p[:2] == ["ip", "helper-address"]:
+            if len(p) != 3: raise ValueError("Use ip helper-address ADDRESS")
+            address = str(ip.IPv4Address(p[2]))
+            self.device.helper_addresses = getattr(self.device, "helper_addresses", {})
+            self.device.helper_addresses[self.iface.name] = address
+            return ""
+        if self.mode == CONFIG_IF and p == ["ip", "address", "dhcp"] and isinstance(self.device, Router):
+            self.iface.dhcp_client = True
+            lease = self.network.dhcp_request(self.device.name, self.iface.name)
+            if lease:
+                self.iface.set_ip(lease["ip"], str(lease["prefix"]))
+            return ""
+        if self.mode == CONFIG and p[:4] == ["ip", "dhcp", "snooping", "verify"]:
+            if not isinstance(self.device, Switch) or p != ["ip", "dhcp", "snooping", "verify", "mac-address"]:
+                raise ValueError("Use ip dhcp snooping verify mac-address on a switch")
+            self.device.dhcp_verify_mac = True
+            return ""
+        if self.mode == CONFIG and p == ["no", "ip", "dhcp", "snooping", "verify", "mac-address"]:
+            if not isinstance(self.device, Switch): raise ValueError("DHCP snooping requires a switch")
+            self.device.dhcp_verify_mac = False
+            return ""
         if self.mode not in (USER, PRIV) and p[0] in ("int", "interface"):
             spec = re.sub(r"\s+", "", " ".join(line.split()[1:]))
             is_range = spec.lower().startswith("range")
@@ -169,9 +290,14 @@ class CCNAConsole:
                 dev.route_distances[key] = distance
             return ""
         if self.mode == CONFIG and q[:2] == ["router", "ospf"]:
-            if len(q) != 3 or not isinstance(dev, Router) or not 1 <= int(q[2]) <= 65535: raise ValueError("Invalid OSPF process")
+            if len(q) != 3 or not isinstance(dev, (Router, Switch)) or not q[2].isdigit() or not 1 <= int(q[2]) <= 65535: raise ValueError("Invalid OSPF process")
             if no:
                 dev.ospf_pid, dev.ospf_networks, dev.ospf_router_id = None, [], None
+                return ""
+            if isinstance(dev, Switch):
+                dev.ospf_pid = int(q[2])
+                dev.ospf_networks = getattr(dev, "ospf_networks", [])
+                self.router_proto, self.mode = "ospf", CONFIG_ROUTER
                 return ""
         if self.mode == CONFIG_ROUTER and self.router_proto == "ospf":
             if q[0] == "router-id" and len(q) == 2:

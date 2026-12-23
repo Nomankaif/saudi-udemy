@@ -98,6 +98,7 @@ export function labImportIssues(definition) {
       if (routeRuleTypes.has(rule.type) && !cidr(rule.value)) add(`${where}: route destination needs an IPv4 prefix`);
       if (rule.type === "static_route" && !ipv4(rule.nextHop)) add(`${where}: enter a valid nextHop IPv4 address`);
       if (rule.type === "ping" && !ipv4(rule.value)) add(`${where}: ping destination must be an IPv4 address`);
+      if (rule.type === "dhcp_lease" && (device && !["host", "router"].includes(device.type) || (rule.value && !cidr(rule.value)) || (device?.type === "router" && !rule.interface))) add(`${where}: DHCP lease needs a PC or router interface and optional IPv4 network/prefix`);
       if (["vlan", "access_vlan", "voice_vlan", "native_vlan"].includes(rule.type) && (!/^\d+$/.test(String(rule.value || "")) || +rule.value < 1 || +rule.value > 4094)) add(`${where}: VLAN ID must be 1–4094`);
       if (rule.type === "channel_group" && !/^([1-9]\d{0,3}) (active|passive|on|desirable|auto)$/.test(String(rule.value || ""))) add(`${where}: use channel number and mode, such as 34 active`);
       if (rule.type === "config" && (typeof rule.value !== "string" || !rule.value.trim() || /[\r\n]/.test(rule.value))) add(`${where}: enter one running-configuration line`);

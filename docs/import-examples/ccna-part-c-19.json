@@ -1,0 +1,2294 @@
+{
+  "version": 2,
+  "sourceInventory": {
+    "totalExercises": 19,
+    "excluded": []
+  },
+  "labs": [
+    {
+      "sourceId": "part-c-1",
+      "sourcePages": [
+        1
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 1: ACL, local VTY and DHCP snooping",
+      "instructions": "All physical links are in place. Configure the named ACL, local VTY access and DHCP snooping on the specified switches. Save the configurations after completing the tasks.",
+      "topology": "R1 connects to the Internet and SW1. SW1 connects to SW2 and SW3; SW2 also connects to SW3. PC1 (VLAN 100) and PC2 (VLAN 200) connect to SW3.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "console": false,
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up",
+              "ip": "209.165.202.2/30"
+            },
+            "Ethernet0/1": {
+              "status": "up",
+              "ip": "10.1.0.2/30"
+            }
+          }
+        },
+        {
+          "name": "Internet",
+          "type": "host",
+          "console": false,
+          "interfaces": {
+            "eth0": {
+              "status": "up",
+              "ip": "209.165.202.1/30"
+            }
+          }
+        },
+        {
+          "name": "SW1",
+          "type": "switch",
+          "console": false,
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW2",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW3",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            },
+            "Ethernet0/3": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "PC1",
+          "type": "host",
+          "console": false,
+          "gateway": "10.10.0.1",
+          "interfaces": {
+            "eth0": {
+              "status": "up",
+              "ip": "10.10.0.2/24"
+            }
+          }
+        },
+        {
+          "name": "PC2",
+          "type": "host",
+          "console": false,
+          "gateway": "10.10.1.1",
+          "interfaces": {
+            "eth0": {
+              "status": "up",
+              "ip": "10.10.1.2/24"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "Internet",
+          "toInterface": "eth0"
+        },
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW1",
+          "toInterface": "Ethernet0/1"
+        },
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "SW2",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/2",
+          "toDevice": "SW3",
+          "toInterface": "Ethernet0/2"
+        },
+        {
+          "fromDevice": "SW2",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW3",
+          "toInterface": "Ethernet0/1"
+        },
+        {
+          "fromDevice": "SW3",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "PC1",
+          "toInterface": "eth0"
+        },
+        {
+          "fromDevice": "SW3",
+          "fromInterface": "Ethernet0/3",
+          "toDevice": "PC2",
+          "toInterface": "eth0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "SW3",
+          "text": "Create extended named ACL TELNET_ACL. Permit HTTP from VLAN 200, block other HTTP, block Telnet from PC1, and permit remaining traffic. Apply it inbound on Ethernet0/0 and Ethernet0/3.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip access-list extended TELNET_ACL\npermit tcp 10.10.1.0 0.0.0.255 any eq 80\ndeny tcp any any eq 80\ndeny tcp host 10.10.0.2 any eq telnet\npermit ip any any\nexit\ninterface range e0/0,e0/3\nip access-group TELNET_ACL in\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW2",
+          "text": "Create local user WebTech with privilege 15, scrypt secret G0ld3n, and allow Telnet with local login on VTY lines 0â€“4.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nusername WebTech privilege 15 algorithm-type scrypt secret G0ld3n\nline vty 0 4\nlogin local\ntransport input telnet\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW3",
+          "text": "Enable DHCP snooping on VLANs 100 and 200 and verify client MAC addresses.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip dhcp snooping vlan 100,200\nip dhcp snooping verify mac-address\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "engine:netsim-v1",
+          "device:router",
+          "device:switch",
+          "device:host",
+          "interaction:console",
+          "interaction:physical-links",
+          "feature:switch-ipv4-acl",
+          "feature:local-vty",
+          "feature:dhcp-snooping-mac-verification",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Confirm SW3 Ethernet0/0 and Ethernet0/3 ACL placement against the source topology.",
+          "The Internet cloud is represented as a host because the simulator has no Internet cloud node."
+        ],
+        "unresolvedRequirements": [
+          "The PDF says routing is preconfigured on the network devices. This JSON does not reproduce routed switch interfaces or the complete preconfigured routing state.",
+          "VTY Telnet login is modeled as configuration only; no interactive Telnet service is provided."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-2",
+      "sourcePages": [
+        1,
+        2
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 2: PAT, NTP, DHCP relay and SSH",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R2 Ethernet0/1 connects to SW1 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R2",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW1",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Vlan100": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R2",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW1",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "R2",
+          "text": "Complete PAT for the inside address 10.0.12.1 and configure SSH version 2 with a 2048-bit RSA key and SSH-only VTY access.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip nat inside source list 11 interface Ethernet0/0 overload\nip domain-name r2domain.com\ncrypto key generate rsa modulus 2048\nip ssh version 2\nline vty 0 4\nlogin local\ntransport input ssh\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW1",
+          "text": "Use R2 as the NTP server and relay VLAN 100 DHCP requests to R2.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nntp server 10.0.12.2\ninterface Vlan100\nip helper-address 10.0.12.2\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "device:switch",
+          "engine:netsim-v1",
+          "feature:dhcp-relay-basic",
+          "feature:local-vty",
+          "feature:ntp-configuration",
+          "feature:ssh-configuration",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "R2's predefined NAT ACL, inside/outside ports, DHCP pool and reachability are not fully visible; verify before publishing.",
+          "SSH is checked as configuration; no interactive SSH server is modeled."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-3",
+      "sourcePages": [
+        2
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 3: PAT, NTP, DHCP relay, DHCP client and SSH timeout",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R2 Ethernet0/1 connects to SW1 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R2",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW1",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Vlan212": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R3",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R2",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW1",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "R2",
+          "text": "Complete PAT for 10.0.112.1 and configure the 2048-bit SSH key and 90-second VTY timeout.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip nat inside source list 12 interface Ethernet0/0 overload\ncrypto key generate rsa modulus 2048\nip ssh time-out 90\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW1",
+          "text": "Use R2 for NTP and relay DHCP from VLAN 212 to R2.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nntp server 10.0.112.2\ninterface Vlan212\nip helper-address 10.0.112.2\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R3",
+          "text": "Obtain the LAN interface address through DHCP.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface Ethernet0/0\nip address dhcp\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "device:switch",
+          "engine:netsim-v1",
+          "feature:dhcp-client-basic",
+          "feature:dhcp-relay-basic",
+          "feature:ntp-configuration",
+          "feature:ssh-configuration",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "Confirm the source NAT ACL, DHCP pool, cabling and all IP addresses.",
+          "VTY session timeout is stored as configuration; no interactive SSH session is modeled."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-4",
+      "sourcePages": [
+        3
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 4: PAT, NTP, DHCP client and SSH removal",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R2 Ethernet0/1 connects to SW1 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R2",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          },
+          "initialConfig": "enable\nconfigure terminal\nip ssh version 2\nline vty 0 4\ntransport input ssh\nend"
+        },
+        {
+          "name": "SW1",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Vlan220": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R3",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R2",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW1",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "R2",
+          "text": "Complete PAT for 10.0.122.1 and remove SSH version 2 and VTY SSH transport.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip nat inside source list 20 interface Ethernet0/0 overload\nno ip ssh version 2\nline vty 0 4\nno transport input\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R3",
+          "text": "Use R2 for NTP and obtain the LAN address through DHCP.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nntp server 10.0.122.2\ninterface Ethernet0/0\nip address dhcp\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW1",
+          "text": "Relay VLAN 220 DHCP requests to R2.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface Vlan220\nip helper-address 10.0.122.2\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "device:switch",
+          "engine:netsim-v1",
+          "feature:dhcp-client-basic",
+          "feature:dhcp-relay-basic",
+          "feature:local-vty",
+          "feature:ntp-configuration",
+          "feature:ssh-configuration",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "Confirm the source NAT ACL, DHCP pool, cabling and all IP addresses."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-5",
+      "sourcePages": [
+        4
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 5: VLAN 30 SALES, access ports and CDP",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "SW1 Ethernet0/0 connects to SW2 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "SW1",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW2",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            },
+            "Ethernet0/3": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "SW2",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "SW1",
+          "text": "Allow R1 to discover SW1 with CDP while keeping other attached devices from discovering it.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ncdp run\ninterface Ethernet0/1\nno cdp enable\nexit\ninterface Ethernet0/2\nno cdp enable\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW2",
+          "text": "Name VLAN 30 SALES and put the server and PC3 on their designated access VLANs.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nvlan 20\nexit\nvlan 30\nname SALES\nexit\ninterface Ethernet0/2\nswitchport mode access\nswitchport access vlan 20\nexit\ninterface Ethernet0/3\nswitchport mode access\nswitchport access vlan 30\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:switch",
+          "engine:netsim-v1",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "The R1, PC and server links and preconfigured addressing need confirmation against the diagram."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-6",
+      "sourcePages": [
+        4,
+        5
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 6: Primary and floating static routes",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R1 Ethernet0/1 connects to R2 Ethernet0/0; R1 Ethernet0/2 connects to R3 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R2",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R3",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "R2",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/2",
+          "toDevice": "R3",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "R1",
+          "text": "Prefer R2 for R4's LAN, use R3 as a backup, and set the shortest default route to the Internet.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip route 10.0.44.0 255.255.255.0 10.0.12.2\nip route 10.0.44.0 255.255.255.0 10.0.23.2 2\nip route 0.0.0.0 0.0.0.0 10.0.23.3\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R3",
+          "text": "Configure a default route towards the Internet.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip route 0.0.0.0 0.0.0.0 209.165.201.3\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "engine:netsim-v1",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "Verify next hops and all R4/ISP addressing against the source diagram.",
+          "Backup failover and end-to-end ping require the full source topology, which is not modeled here."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-7",
+      "sourcePages": [
+        5
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 7: OSPF area 0 and designated router election",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R1 Ethernet0/0 connects to R2 Ethernet0/0; R1 Ethernet0/1 connects to R3 Ethernet0/0; R1 Ethernet0/2 connects to SW101 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R2",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R3",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW101",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "R2",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "R3",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/2",
+          "toDevice": "SW101",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "R1",
+          "text": "Enable OSPF process 101 in area 0 using one network statement and set interface priority for DR selection.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface range Ethernet0/0-2\nip ospf priority 8\nexit\nrouter ospf 101\nnetwork 0.0.0.0 255.255.255.255 area 0\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R2",
+          "text": "Enable OSPF 101 and make the attached interfaces ineligible for DR.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface range Ethernet0/0-1\nip ospf priority 0\nexit\nrouter ospf 101\nnetwork 0.0.0.0 255.255.255.255 area 0\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R3",
+          "text": "Enable OSPF 101 and make the attached interfaces ineligible for DR.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface range Ethernet0/0-1\nip ospf priority 0\nexit\nrouter ospf 101\nnetwork 0.0.0.0 255.255.255.255 area 0\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW101",
+          "text": "Enable OSPF process 101 in area 0 with one network statement.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nrouter ospf 101\nnetwork 0.0.0.0 255.255.255.255 area 0\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "device:switch",
+          "engine:netsim-v1",
+          "feature:switch-ospf-configuration",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "Layer-3 switch OSPF and full DR election need the source IP topology and operational review."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-8",
+      "sourcePages": [
+        6
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 8: IPv6 primary and floating static routes",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R1 Ethernet0/0 connects to R2 Ethernet0/0; R1 Ethernet0/1 connects to R3 Ethernet0/0; R2 Ethernet0/1 connects to R4 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R2",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R3",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R4",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "R2",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "R3",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "R2",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "R4",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "R1",
+          "text": "Prefer R2 for 2001:db8:41::/64 and use R3 if the primary path fails.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nipv6 route 2001:db8:41::/64 2001:db8:12::2\nipv6 route 2001:db8:41::/64 2001:db8:13::3 2\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R2",
+          "text": "Route the server network towards R4.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nipv6 route 2001:db8:41::/64 2001:db8:24::4\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R3",
+          "text": "Route the server network towards R4.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nipv6 route 2001:db8:41::/64 2001:db8:34::4\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R4",
+          "text": "Add IPv6 return paths towards R1.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nipv6 route 2001:db8:12::/64 2001:db8:24::2\nipv6 route 2001:db8:13::/64 2001:db8:34::3\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "engine:netsim-v1",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "Confirm the exact IPv6 addresses and the R3–R4 link; IPv6 failover, ping and traceroute are not fully modeled."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-9",
+      "sourcePages": [
+        6,
+        7
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 9: Local VTY, extended ACL and port security",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "SW101 Ethernet0/1 connects to SW102 Ethernet0/1.",
+      "devices": [
+        {
+          "name": "SW101",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Vlan200": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW102",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "SW101",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW102",
+          "toInterface": "Ethernet0/1"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "SW101",
+          "text": "Allow local Telnet on VTY 0–4. With ENT_ACL, block PC2 pinging PC1, allow only PC2 Telnet, and permit other traffic.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nusername support privilege 15 password max2learn\nline vty 0 4\nlogin local\ntransport input telnet\nexit\nip access-list extended ENT_ACL\ndeny icmp host 192.168.200.10 host 192.168.100.10\npermit tcp host 192.168.200.10 host 192.168.200.1 eq telnet\ndeny tcp 192.168.200.0 0.0.0.255 any eq telnet\npermit ip any any\nexit\ninterface Vlan200\nip access-group ENT_ACL in\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW102",
+          "text": "Limit Ethernet0/0 to four secure MACs, protect on violations, and learn addresses dynamically.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface Ethernet0/0\nswitchport port-security\nswitchport port-security maximum 4\nswitchport port-security violation protect\nswitchport port-security mac-address sticky\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:switch",
+          "engine:netsim-v1",
+          "feature:local-vty",
+          "feature:switch-ipv4-acl",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "The diagram's PC and router links and SW101 SVI addresses require source confirmation.",
+          "Telnet login is configuration-graded; the simulator does not provide an interactive Telnet server."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-10",
+      "sourcePages": [
+        7,
+        8
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 10: Host, default and floating static routes",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R1 Ethernet0/0 connects to R5 Ethernet0/0; R1 Ethernet0/2 connects to R2 Ethernet0/0; R1 Ethernet0/1 connects to R3 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R2",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R3",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R5",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "R5",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/2",
+          "toDevice": "R2",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "R3",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "R5",
+          "text": "Add a host route for R6's 10.200.205.6 address.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip route 10.200.205.6 255.255.255.255 10.100.105.1\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R1",
+          "text": "Use R3 as the preferred route towards R6, then R2 as a floating route with distance 205.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip route 10.200.205.6 255.255.255.255 10.133.133.3\nip route 10.200.205.6 255.255.255.255 10.122.102.2 205\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R2",
+          "text": "Route return traffic to the 10.100.105.0/25 network.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip route 10.100.105.0 255.255.255.128 10.122.102.1\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "engine:netsim-v1",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "Confirm source next-hop IPs and the omitted R4/R6 links.",
+          "Failover and end-to-end ping/traceroute need the complete topology."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-11",
+      "sourcePages": [
+        8,
+        9
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 11: Local VTY, ACL changes and DHCP snooping",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R1 Ethernet0/1 connects to SW103 Ethernet0/0; SW103 Ethernet0/1 connects to SW101 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW101",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW103",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW103",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "SW103",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW101",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "SW103",
+          "text": "Add the SHA256 local user devnet with Telnet on VTY 0–4.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nusername devnet privilege 15 algorithm-type sha256 secret access8cli\nline vty 0 4\nlogin local\ntransport input telnet\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R1",
+          "text": "Extend INTERNET_ACL to allow source 172.16.0.0/16 HTTPS and VLAN 101 Telnet, then deny and log other traffic.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip access-list extended INTERNET_ACL\npermit tcp 172.16.0.0 0.0.255.255 any eq 443\npermit tcp 172.16.101.0 0.0.0.255 any eq telnet\ndeny ip any any log\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW101",
+          "text": "Enable DHCP snooping for VLAN 101, disable Option 82 insertion, and check client MACs.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip dhcp snooping vlan 101\nno ip dhcp snooping information option\nip dhcp snooping verify mac-address\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "device:switch",
+          "engine:netsim-v1",
+          "feature:acl-log-configuration",
+          "feature:dhcp-snooping-mac-verification",
+          "feature:dhcp-snooping-option82",
+          "feature:local-vty",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "The source's existing INTERNET_ACL ACEs and full connectivity are not visible; preserve them during source review.",
+          "The ACL log keyword is accepted as configuration; detailed ingress/MAC/port packet logging is not modeled."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-12",
+      "sourcePages": [
+        9,
+        10
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 12: VLAN 99 FINANCIAL and access ports",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "SW1 Ethernet0/0 connects to SW2 Ethernet0/0; SW2 Ethernet0/1 connects to SW3 Ethernet0/1.",
+      "devices": [
+        {
+          "name": "SW1",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW2",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW3",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "SW2",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "SW2",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW3",
+          "toInterface": "Ethernet0/1"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "SW1",
+          "text": "Create VLAN 99 FINANCIAL, enable CDP globally and block CDP discovery from PC1's port.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ncdp run\nvlan 99\nname FINANCIAL\nexit\ninterface Ethernet0/2\nswitchport mode access\nswitchport access vlan 99\nno cdp enable\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW2",
+          "text": "Create VLAN 99 FINANCIAL and set PC2's port to access mode.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nvlan 99\nname FINANCIAL\nexit\ninterface Ethernet0/2\nswitchport mode access\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW3",
+          "text": "Create VLAN 99 FINANCIAL and place PC3's access port in it.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nvlan 99\nname FINANCIAL\nexit\ninterface Ethernet0/2\nswitchport mode access\nswitchport access vlan 99\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:switch",
+          "engine:netsim-v1",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "Check all PC attachment ports and trunk links against the source diagram before publishing."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-13",
+      "sourcePages": [
+        10
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 13: Primary and floating host routes",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R1 Ethernet0/1 connects to R2 Ethernet0/0; R1 Ethernet0/2 connects to R3 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R2",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R3",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "R2",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/2",
+          "toDevice": "R3",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "R1",
+          "text": "Prefer R2 for PC1 at 10.0.41.10, keep R3 as backup, and use a default route to the Internet.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip route 10.0.41.10 255.255.255.255 10.0.12.2\nip route 10.0.41.10 255.255.255.255 10.0.13.3 2\nip route 0.0.0.0 0.0.0.0 10.0.13.3\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R3",
+          "text": "Configure an Internet default route.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip route 0.0.0.0 0.0.0.0 209.165.201.1\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "engine:netsim-v1",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "Confirm PC1, R4 and ISP preconfiguration and exact source next hops.",
+          "Full failover/connectivity is not assessed without the complete source network."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-14",
+      "sourcePages": [
+        11
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 14: Local VTY, CORP_ACL and DHCP snooping",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "GW1 Ethernet0/0 connects to SW1 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "GW1",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW1",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "GW1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "SW1",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "GW1",
+          "text": "Allow local Telnet on VTY 0–4 and apply CORP_ACL to permit VLAN 10 BOOTP and HTTPS, then deny and log other traffic.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nusername wheel privilege 15 algorithm-type scrypt secret lock3path\nline vty 0 4\nlogin local\ntransport input telnet\nexit\nip access-list extended CORP_ACL\npermit udp 10.10.0.0 0.0.0.255 eq bootpc any eq bootps\npermit tcp 10.10.0.0 0.0.0.255 any eq 443\ndeny ip any any log\nexit\ninterface Ethernet0/0\nip access-group CORP_ACL in\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW1",
+          "text": "Enable VLAN 10 DHCP snooping, disable Option 82, check MACs, and trust the two uplinks.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip dhcp snooping\nip dhcp snooping vlan 10\nno ip dhcp snooping information option\nip dhcp snooping verify mac-address\ninterface range Ethernet0/1-2\nip dhcp snooping trust\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "device:switch",
+          "engine:netsim-v1",
+          "feature:acl-log-configuration",
+          "feature:dhcp-snooping-mac-verification",
+          "feature:dhcp-snooping-option82",
+          "feature:local-vty",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "Confirm GW1 ACL placement and all VLAN 10 links.",
+          "Detailed ACL packet logging is not modeled."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-15",
+      "sourcePages": [
+        12
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 15: NAT/PAT, NTP, DHCP relay and SSH",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R1 Ethernet0/1 connects to SW1 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Loopback0": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW1",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW1",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "R1",
+          "text": "Complete PAT using the predefined ACL 192 and make R1 the NTP source.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nip nat inside source list 192 interface Ethernet0/0 overload\nntp master 1\nntp source Loopback0\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW1",
+          "text": "Use R1 for NTP, configure SSH v2 with a 2048-bit RSA key, and relay DHCP from the LAN.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nntp server 209.165.202.134\nip ssh version 2\ncrypto key generate rsa modulus 2048\ninterface Ethernet0/1\nip helper-address 172.16.0.9\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "device:switch",
+          "engine:netsim-v1",
+          "feature:dhcp-relay-basic",
+          "feature:ntp-configuration",
+          "feature:ssh-configuration",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "R1's predefined NAT ACL, DHCP pool and all port addressing must be confirmed against the source.",
+          "NTP and SSH are configuration-graded; no time synchronization or interactive SSH service is modeled."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-16",
+      "sourcePages": [
+        12,
+        13
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 16: Voice/data VLANs and LLDP",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R1 Ethernet0/0 connects to SW1 Ethernet0/2; SW1 Ethernet0/0 connects to SW2 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW1",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW2",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "SW1",
+          "toInterface": "Ethernet0/2"
+        },
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "SW2",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "SW1",
+          "text": "Name VLAN 10 Engineering, configure Ethernet0/1 for data VLAN 10 and voice VLAN 11, enable LLDP to SW2, and disable CDP towards R1.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nvlan 10\nname Engineering\nexit\nlldp run\ninterface Ethernet0/0\nlldp transmit\nlldp receive\nexit\ninterface Ethernet0/1\nswitchport mode access\nswitchport access vlan 10\nswitchport voice vlan 11\nexit\ninterface Ethernet0/2\nno cdp enable\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW2",
+          "text": "Enable LLDP to SW1 and configure PC2 as an access port in VLAN 30.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\nlldp run\ninterface Ethernet0/0\nlldp transmit\nlldp receive\nexit\ninterface Ethernet0/1\nswitchport mode access\nswitchport access vlan 30\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "device:switch",
+          "engine:netsim-v1",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "Verify the PC and IP phone connections and source VLAN assignments."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-17",
+      "sourcePages": [
+        13,
+        14
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 17: LACP Port-channel 12 and native VLAN 35",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "SW1 Ethernet0/0 connects to SW2 Ethernet0/0; SW1 Ethernet0/1 connects to SW2 Ethernet0/1; SW1 Ethernet0/2 connects to SW3 Ethernet0/0; SW2 Ethernet0/2 connects to SW3 Ethernet0/1.",
+      "devices": [
+        {
+          "name": "SW1",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW2",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW3",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "SW2",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW2",
+          "toInterface": "Ethernet0/1"
+        },
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/2",
+          "toDevice": "SW3",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "SW2",
+          "fromInterface": "Ethernet0/2",
+          "toDevice": "SW3",
+          "toInterface": "Ethernet0/1"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "SW1",
+          "text": "Trunk Ethernet0/0–2, use LACP active Port-channel 12 on 0/0–1, and native VLAN 35 on 0/2.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface range Ethernet0/0-2\nswitchport mode trunk\nexit\ninterface range Ethernet0/0-1\nchannel-group 12 mode active\nexit\ninterface Ethernet0/2\nswitchport trunk native vlan 35\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW2",
+          "text": "Trunk Ethernet0/0–2, use LACP passive Port-channel 12 on 0/0–1, and native VLAN 35 on 0/2.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface range Ethernet0/0-2\nswitchport mode trunk\nexit\ninterface range Ethernet0/0-1\nchannel-group 12 mode passive\nexit\ninterface Ethernet0/2\nswitchport trunk native vlan 35\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW3",
+          "text": "Trunk both ports and use native VLAN 35.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface range Ethernet0/0-1\nswitchport mode trunk\nswitchport trunk native vlan 35\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "complete",
+        "requiredCapabilities": [
+          "device:switch",
+          "engine:netsim-v1",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [],
+        "unresolvedRequirements": []
+      }
+    },
+    {
+      "sourceId": "part-c-18",
+      "sourcePages": [
+        14,
+        15
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 18: Trunk restrictions and LACP Port-channel 34",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R1 Ethernet0/0 connects to SW1 Ethernet0/0; SW1 Ethernet0/1 connects to SW2 Ethernet0/1; SW1 Ethernet0/2 connects to SW3 Ethernet0/2; SW2 Ethernet0/2 connects to SW4 Ethernet0/2; SW3 Ethernet0/0 connects to SW4 Ethernet0/0; SW3 Ethernet0/1 connects to SW4 Ethernet0/1.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "SW1",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          },
+          "initialConfig": "enable\nconfigure terminal\ninterface range Ethernet0/0-2\nswitchport mode trunk\nend"
+        },
+        {
+          "name": "SW2",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          },
+          "initialConfig": "enable\nconfigure terminal\ninterface range Ethernet0/0-2\nswitchport mode trunk\nend"
+        },
+        {
+          "name": "SW3",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          },
+          "initialConfig": "enable\nconfigure terminal\ninterface range Ethernet0/0-2\nswitchport mode trunk\nend"
+        },
+        {
+          "name": "SW4",
+          "type": "switch",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            },
+            "Ethernet0/1": {
+              "status": "up"
+            },
+            "Ethernet0/2": {
+              "status": "up"
+            }
+          },
+          "initialConfig": "enable\nconfigure terminal\ninterface range Ethernet0/0-2\nswitchport mode trunk\nend"
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "SW1",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW2",
+          "toInterface": "Ethernet0/1"
+        },
+        {
+          "fromDevice": "SW1",
+          "fromInterface": "Ethernet0/2",
+          "toDevice": "SW3",
+          "toInterface": "Ethernet0/2"
+        },
+        {
+          "fromDevice": "SW2",
+          "fromInterface": "Ethernet0/2",
+          "toDevice": "SW4",
+          "toInterface": "Ethernet0/2"
+        },
+        {
+          "fromDevice": "SW3",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "SW4",
+          "toInterface": "Ethernet0/0"
+        },
+        {
+          "fromDevice": "SW3",
+          "fromInterface": "Ethernet0/1",
+          "toDevice": "SW4",
+          "toInterface": "Ethernet0/1"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "SW1",
+          "text": "Restrict Ethernet0/0 to VLANs 5 and 6 and make Ethernet0/1's native VLAN 77.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface Ethernet0/0\nswitchport trunk allowed vlan 5,6\nexit\ninterface Ethernet0/1\nswitchport trunk native vlan 77\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW2",
+          "text": "Make Ethernet0/1's native VLAN 77 and restrict Ethernet0/2 to VLAN 6.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface Ethernet0/1\nswitchport trunk native vlan 77\nexit\ninterface Ethernet0/2\nswitchport trunk allowed vlan 6\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW3",
+          "text": "Negotiate LACP actively on both ports in Port-channel 34.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface range Ethernet0/0-1\nchannel-group 34 mode active\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "SW4",
+          "text": "Use passive LACP on both ports in Port-channel 34.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface range Ethernet0/0-1\nchannel-group 34 mode passive\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "partial",
+        "requiredCapabilities": [
+          "device:router",
+          "device:switch",
+          "engine:netsim-v1",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [
+          "Only the shown physical links are modeled; check the complete source diagram before publishing."
+        ],
+        "unresolvedRequirements": [
+          "Confirm R1's exact source port and the preconfigured trunk state on every switch."
+        ]
+      }
+    },
+    {
+      "sourceId": "part-c-19",
+      "sourcePages": [
+        15
+      ],
+      "engine": "netsim-v1",
+      "title": "CCNA Part C item 19: IPv4 and IPv6 first/last usable addresses",
+      "instructions": "Configure the devices to meet each task. Save your configuration before finishing.",
+      "topology": "R1 Ethernet0/0 connects to R2 Ethernet0/0.",
+      "devices": [
+        {
+          "name": "R1",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        },
+        {
+          "name": "R2",
+          "type": "router",
+          "interfaces": {
+            "Ethernet0/0": {
+              "status": "up"
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "fromDevice": "R1",
+          "fromInterface": "Ethernet0/0",
+          "toDevice": "R2",
+          "toInterface": "Ethernet0/0"
+        }
+      ],
+      "tasks": [
+        {
+          "device": "R1",
+          "text": "Set Ethernet0/0 to the first usable IPv4 and IPv6 addresses of the shown networks.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface Ethernet0/0\nip address 192.168.18.17 255.255.255.252\nipv6 enable\nipv6 address 2001:db8:12::11/126\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        },
+        {
+          "device": "R2",
+          "text": "Set Ethernet0/0 to the last usable IPv4 and IPv6 addresses of the shown networks.",
+          "points": 10,
+          "hint": "enable\nconfigure terminal\ninterface Ethernet0/0\nip address 192.168.18.18 255.255.255.252\nipv6 enable\nipv6 address 2001:db8:12::13/126\nend\nwrite memory",
+          "rules": [
+            {
+              "type": "saved"
+            }
+          ]
+        }
+      ],
+      "access": "FREE",
+      "durationMinutes": 60,
+      "importReview": {
+        "sourceCoverage": "complete",
+        "requiredCapabilities": [
+          "device:router",
+          "engine:netsim-v1",
+          "interaction:console",
+          "interaction:physical-links",
+          "rule:saved"
+        ],
+        "assumptions": [],
+        "unresolvedRequirements": []
+      }
+    }
+  ]
+}
