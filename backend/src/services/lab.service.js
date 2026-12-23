@@ -32,9 +32,10 @@ export function validateLab(input) {
     for (const [name, info] of Object.entries(d.interfaces)) {
       if (!/^[A-Za-z][A-Za-z0-9/.:-]{0,40}$/.test(name) || ["constructor", "prototype"].includes(name)) fail("Invalid interface name");
       if (!info || !["up", "down", "administratively down"].includes(info.status)) fail("Invalid interface status");
-      interfaces[name] = { status: info.status, ...(info.ip ? { ip: text(info.ip, "interface address", 80) } : {}) };
+      interfaces[name] = { status: info.status, ...(info.ip ? { ip: text(info.ip, "interface address", 80) } : {}),
+        ...(engine === "netsim-v1" && info.ipv6 ? { ipv6: text(info.ipv6, "interface IPv6 address", 80) } : {}) };
     }
-    return { name: d.name, hostname: d.name, type: d.type, interfaces, ...(engine === "netsim-v1" ? { console: d.console !== false, gateway: text(d.gateway || "", "gateway", 40, false), initialConfig: text(d.initialConfig || "", "initial commands", 12000, false) } : {}) };
+    return { name: d.name, hostname: d.name, type: d.type, interfaces, ...(engine === "netsim-v1" ? { console: d.console !== false, ...(d.dhcp !== undefined ? { dhcp: d.dhcp } : {}), ...(d.gateway6 ? { gateway6: text(d.gateway6, "IPv6 gateway", 45) } : {}), gateway: text(d.gateway || "", "gateway", 40, false), initialConfig: text(d.initialConfig || "", "initial commands", 12000, false) } : {}) };
   });
   const names = new Set(devices.map(d => d.name));
   if (names.size !== devices.length) fail("Device names must be unique");

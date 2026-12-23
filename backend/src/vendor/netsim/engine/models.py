@@ -91,11 +91,37 @@ class Interface:
             return None
         return ipaddress.IPv6Network(f"{self.ipv6}/{self.ipv6_prefix}", strict=False)
 
+    svi_vlan: Optional[int] = None
+    parent: Optional["Interface"] = field(default=None, repr=False, compare=False)
+    dot1q: Optional[int] = None
+    native: bool = False
+    routed: bool = False
+
+    @property
+    def switchport(self) -> bool:
+        return (isinstance(self.device, Switch) and self.svi_vlan is None
+                and not self.routed and not self.ip and not self.name.lower().startswith("loopback"))
+
+    def carries(self, vlan: int) -> bool:
+        if not self.switchport or not self.link or not self.forwarding:
+            return False
+        if self.mode != "trunk":
+            return self.vlan == vlan or getattr(self, "voice_vlan", None) == vlan
+        allowed = getattr(self, "allowed_vlans", None)
+        return allowed is None or vlan in allowed
+
     @property
     def is_up(self) -> bool:
-        if self.err_disabled:
+        if not self.enabled or self.err_disabled:
             return False
-        return self.enabled and self.link is not None and self.link.is_up
+        if self.svi_vlan is not None:
+            return self.svi_vlan in self.device.vlans and any(
+                port.carries(self.svi_vlan) for port in self.device.interfaces.values())
+        if self.parent is not None:
+            return self.dot1q is not None and self.parent.is_up
+        if self.name.lower().startswith("loopback"):
+            return True
+        return self.link is not None and self.link.is_up
 
     @property
     def forwarding(self) -> bool:
@@ -288,6 +314,8 @@ class Router(Device):
         self.redistribute: Dict[str, set] = {}
         # IPv6 static routes: list of (network, prefix, next_hop)
         self.static_routes6: List[tuple] = []
+        self.distances6: Dict[tuple, int] = {}
+        self.forward6 = False
         self.stp_mode: str = "pvst"  # routers can bundle/STP too via switchports (unused)
         # --- Phase 10 security ---
         # zone-based firewall: policy per (src_zone, dst_zone) -> permit|inspect|deny

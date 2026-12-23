@@ -314,7 +314,7 @@ class Network:
         # Determine the frame's VLAN: a trunk reads the 802.1Q tag (falling back
         # to the native VLAN for untagged frames); an access port uses its own
         # access VLAN.
-        if iface.mode == "trunk":
+        if iface.mode == "trunk" or (frame.vlan is not None and frame.vlan == getattr(iface, "voice_vlan", None)):
             vlan = frame.vlan if frame.vlan is not None else iface.vlan
         else:
             vlan = iface.vlan
@@ -324,12 +324,16 @@ class Network:
         ingress = self._bundle_rep(sw, iface)
         sw.mac_table[(vlan, frame.src_mac)] = ingress.name
 
+        # Only consume frames for the local VLAN gateway after ingress security.
+        svi = sw.get_interface(f"Vlan{vlan}")
+        if (svi and svi.svi_vlan == vlan and svi.is_up and svi.ip
+                and (frame.dst_mac == svi.mac or
+                     (frame.ethertype == ETHERTYPE_ARP and frame.payload.target_ip == svi.ip))):
+            self._router_process(sw, svi, frame, capture, queue, ctx)
+            return
+
         def carries(port: Interface) -> bool:
-            if port is iface or not port.forwarding:
-                return False
-            if port.mode == "trunk":
-                return True  # trunk carries all VLANs (simplified)
-            return port.vlan == vlan
+            return port is not iface and port.carries(vlan)
 
         def collapse(ports: List[Interface]) -> List[Interface]:
             # one egress per EtherChannel bundle, never back out the ingress bundle
@@ -356,7 +360,7 @@ class Network:
         for port in egress:
             out = copy.copy(frame)
             # Tag on egress trunk ports, strip the tag on access ports.
-            out.vlan = vlan if port.mode == "trunk" else None
+            out.vlan = vlan if port.mode == "trunk" or vlan != port.vlan else None
             self._transmit(port, out, capture, queue, ctx)
 
     def _snoop_inspect(self, sw: Switch, iface: Interface, frame: Frame, vlan: int) -> bool:
@@ -415,7 +419,7 @@ class Network:
         for sw in switches:
             for p in sw.interfaces.values():
                 peer = p.peer()
-                inter_switch = p.is_up and peer is not None and isinstance(peer.device, Switch)
+                inter_switch = p.switchport and p.is_up and peer is not None and peer.switchport
                 p.stp_state = "blocking" if inter_switch else "forwarding"
                 p.stp_role = "designated"
         if len(switches) < 2:
@@ -438,7 +442,7 @@ class Network:
             if not ln.is_up:
                 continue
             da, db = ln.a.device, ln.b.device
-            if not (isinstance(da, Switch) and isinstance(db, Switch)):
+            if not (ln.a.switchport and ln.b.switchport):
                 continue
             key = bundle_key(ln)
             if key is None:
@@ -576,6 +580,12 @@ class Network:
         if iface.nat_role == "outside":
             ip = self._nat_inbound(rt, ip)
         if any(i.ip == ip.dst_ip for i in rt.interfaces.values()) or ip.dst_ip in self._active_hsrp_vips(rt):
+            if ip.payload.icmp_type in (ICMP_ECHO_REPLY, ICMP_TIME_EXCEEDED):
+                if ip.payload.icmp_type == ICMP_ECHO_REPLY:
+                    ctx["echo_replies"].append(ip)
+                else:
+                    ctx.setdefault("ttl_exceeded", []).append(ip.src_ip)
+                return
             if ip.payload.icmp_type == ICMP_ECHO_REQUEST:
                 reply = IpPacket(
                     src_ip=ip.dst_ip,

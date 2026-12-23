@@ -46,12 +46,7 @@ export function labImportIssues(definition) {
     }
     if (device.gateway && !ipv4(device.gateway)) add(`${label}: gateway must be an IPv4 address`);
     if (device.initialConfig !== undefined && (typeof device.initialConfig !== "string" || device.initialConfig.length > 12000 || device.initialConfig.split("\n").length > 100)) add(`${label}: initialConfig must be at most 100 commands and 12,000 characters`);
-    if (typeof device.initialConfig === "string") {
-      for (const match of device.initialConfig.matchAll(/^\s*interface\s+(\S+)\s*$/gim)) {
-        if (!Object.hasOwn(plainObject(interfaces) ? interfaces : {}, match[1]))
-          add(`${label}: initialConfig references ${match[1]}, which is missing from this device's interfaces`);
-      }
-    }
+    // CLI replay resolves abbreviations, SVIs and router subinterfaces.
   }
   if (Array.isArray(devices) && devices.length && !consoleCount) add("Devices: allow console access to at least one device");
 
@@ -98,13 +93,12 @@ export function labImportIssues(definition) {
       if (interfaceRuleTypes.has(rule.type) && !rule.interface) add(`${where}: select the interface to grade`);
       else if (rule.interface && device && !Object.hasOwn(device.interfaces || {}, rule.interface)) add(`${where}: ${rule.interface} is not an interface on ${device.name}`);
       if (switchRuleTypes.has(rule.type) && device && device.type !== "switch") add(`${where}: ${rule.type} requires a switch`);
-      if ((routeRuleTypes.has(rule.type) || rule.type.startsWith("ospf_")) && device && device.type !== "router") add(`${where}: ${rule.type} requires a router`);
+      if ((routeRuleTypes.has(rule.type) || rule.type.startsWith("ospf_")) && device && !["router", "switch"].includes(device.type)) add(`${where}: ${rule.type} requires a router or multilayer switch`);
       if (rule.type === "interface_ip" && !cidr(rule.value)) add(`${where}: expected IPv4 address needs a prefix, such as 10.0.0.1/24`);
       if (rule.type === "interface_ipv6" && !ipv6Cidr(rule.value)) add(`${where}: expected IPv6 address needs a prefix`);
       if (routeRuleTypes.has(rule.type) && !cidr(rule.value)) add(`${where}: route destination needs an IPv4 prefix`);
       if (rule.type === "static_route" && !ipv4(rule.nextHop)) add(`${where}: enter a valid nextHop IPv4 address`);
-      if (rule.type === "ping" && !ipv4(rule.value)) add(`${where}: ping destination must be an IPv4 address`);
-      if (rule.type === "ping" && device?.type === "switch") add(`${where}: ping from a switch requires Layer 3 switch support, which this simulator does not provide`);
+      if (rule.type === "ping" && (typeof rule.value !== "string" || !isIP(rule.value))) add(`${where}: ping destination must be an IPv4 or IPv6 address`);
       if (rule.type === "dhcp_lease" && (device && !["host", "router"].includes(device.type) || (rule.value && !cidr(rule.value)) || (device?.type === "router" && !rule.interface))) add(`${where}: DHCP lease needs a PC or router interface and optional IPv4 network/prefix`);
       if (["vlan", "access_vlan", "voice_vlan", "native_vlan"].includes(rule.type) && (!/^\d+$/.test(String(rule.value || "")) || +rule.value < 1 || +rule.value > 4094)) add(`${where}: VLAN ID must be 1–4094`);
       if (rule.type === "channel_group" && !/^([1-9]\d{0,3}) (active|passive|on|desirable|auto)$/.test(String(rule.value || ""))) add(`${where}: use channel number and mode, such as 34 active`);

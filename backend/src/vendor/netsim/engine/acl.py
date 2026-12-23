@@ -32,6 +32,7 @@ class AclEntry:
     src_port: Optional[int] = None
     log: bool = False
     log_input: bool = False
+    icmp_type: Optional[int] = None
 
     def text(self) -> str:
         if self.proto == "_std":  # standard ACL: source only, no protocol keyword
@@ -42,6 +43,8 @@ class AclEntry:
         parts.append(_addr_text(self.dst, self.dst_wild))
         if self.dst_port_op and self.dst_port is not None:
             parts.append(f"{self.dst_port_op} {self.dst_port}")
+        if self.icmp_type is not None:
+            parts.append("echo" if self.icmp_type == 8 else "echo-reply")
         if self.log_input:
             parts.append("log-input")
         elif self.log:
@@ -81,6 +84,8 @@ def entry_matches(entry: AclEntry, packet: "IpPacket") -> bool:
     if not _addr_matches(packet.dst_ip, entry.dst, entry.dst_wild):
         return False
     if not _proto_matches(entry, packet):
+        return False
+    if entry.icmp_type is not None and getattr(packet.payload, "icmp_type", None) != entry.icmp_type:
         return False
     if entry.dst_port_op == "eq" and entry.dst_port is not None:
         if packet.dst_port != entry.dst_port:

@@ -1,4 +1,4 @@
-export type Device = { name: string; type: string; console?: boolean; gateway?: string; initialConfig?: string; interfaces: Record<string, { ip?: string; status: string }> };
+export type Device = { name: string; type: string; console?: boolean; gateway?: string; gateway6?: string; dhcp?: boolean; initialConfig?: string; interfaces: Record<string, { ip?: string; ipv6?: string; status: string }> };
 export type LabLink = { fromDevice: string; fromInterface: string; toDevice: string; toInterface: string };
 export type Rule = { type: string; interface?: string; value?: string; nextHop?: string; expect?: string; distance?: number };
 export type Task = { id: number; text: string; device: string; hint?: string; check?: string[][]; rules?: Rule[]; points?: number };

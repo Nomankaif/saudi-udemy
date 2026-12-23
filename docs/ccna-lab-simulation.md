@@ -46,7 +46,7 @@ checks in old labs are not equivalent to explicit cables and structured rules.
 Tasks, physical topology, addressing and instructions appear beside per-device
 consoles. Type one command and press Enter. `?`, Tab and command history are
 available. PCs support `ipconfig`, `ip ADDRESS/PREFIX GATEWAY`, `ipconfig /renew`,
-`ping ADDRESS` and `traceroute ADDRESS`. Use PCs for packet tests.
+`ping ADDRESS` and `traceroute ADDRESS`. Use PCs, routers or multilayer switches for connectivity tests.
 
 Practice allows task checks, solutions and reset. Assessment fixes the timer to
 the author-defined duration, hides checks/solutions until submission and forbids
@@ -99,7 +99,15 @@ single-area OSPF, host ICMP reachability and save-config behaviour.
 
 Known limitations:
 
-- PCs and routers can originate IPv4 ping/traceroute; Layer 2 switches cannot.
+- Routers and multilayer switches can originate IPv4 ping and traceroute.
+  Routed switch ports have an IP address or use no switchport. VLAN interfaces
+  require a forwarding port in the VLAN. Router subinterfaces use 802.1Q tags.
+  Connect cables only to physical ports. Declare logical ports used in grading
+  rules even if initial commands create them.
+- IPv6 ping and traceroute check wired paths in both directions using connected
+  and static routes with administrative distances. Transit routers require
+  ipv6 unicast-routing. Host gateways belong on the device (gateway or gateway6).
+  IPv6 uses a route walk without packet-level neighbor discovery or IPv6 ACLs.
 - Trunks carry all configured VLANs; allowed-VLAN lists are explicitly rejected.
 - Interface ranges, realistic OSPF timers/election/convergence and complex
   multi-area behaviour are not assessed. OSPF costs use a simplified hop model.

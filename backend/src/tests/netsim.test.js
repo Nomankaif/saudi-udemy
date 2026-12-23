@@ -60,7 +60,7 @@ test("NetSim rejects malformed links, addresses and grading rules", () => {
   assert.throws(() => validateLab({ ...lab, links: [...lab.links, lab.links[0]] }), /already connected/);
   assert.throws(() => validateLab({ ...lab, links: [{ ...lab.links[0], toInterface: "missing" }] }), /missing/);
   assert.throws(() => validateLab({ ...lab, tasks: [{ ...lab.tasks[0], rules: [{ type: "unknown" }] }] }), /Unknown/);
-  assert.throws(() => validateLab({ ...lab, tasks: [{ ...lab.tasks[0], rules: [{ type: "ping", value: "1.1.1.1" }] }] }), /require a PC/);
+  assert.throws(() => validateLab({ ...lab, tasks: [{ ...lab.tasks[0], rules: [{ type: "ping", value: "999.1.1.1" }] }] }), /destination IPv4 or IPv6/);
   lab.devices[0].interfaces["FastEthernet0/1"].ip = "999.1.2.3/24";
   assert.throws(() => validateLab(lab), /IPv4/);
 });

@@ -386,15 +386,22 @@ class CLISession:
         return ""
 
     def _config_ipv6(self, parts):
-        # ipv6 unicast-routing (enable v6 forwarding) - accepted, no state needed
-        if len(parts) >= 2 and _match(parts[1], "unicast-routing") == "unicast-routing":
+        if len(parts) == 2 and _match(parts[1], "unicast-routing") == "unicast-routing" and isinstance(self.device, Router):
+            self.device.forward6 = True
             return ""
         # ipv6 route <prefix>/<len> <next-hop>
         if len(parts) >= 4 and _match(parts[1], "route") == "route":
             if not isinstance(self.device, Router):
                 raise ValueError("ipv6 route only valid on a router")
-            net, prefix = _split_v6_prefix(parts[2])
-            self.device.static_routes6.append((net, prefix, parts[3]))
+            network = ipaddress.IPv6Network(parts[2])
+            hop = str(ipaddress.IPv6Address(parts[3]))
+            distance = int(parts[4]) if len(parts) == 5 else 1
+            if len(parts) > 5 or not 1 <= distance <= 255:
+                raise ValueError("Invalid IPv6 administrative distance")
+            key = (str(network.network_address), network.prefixlen, hop)
+            if key not in self.device.static_routes6:
+                self.device.static_routes6.append(key)
+            self.device.distances6[key] = distance
             return ""
         # ipv6 default-gateway <addr> (host)
         if len(parts) >= 3 and _match(parts[1], "default-gateway") == "default-gateway":
@@ -469,12 +476,16 @@ class CLISession:
         if rest and _match(rest[0], "eq") == "eq" and len(rest) >= 2:
             port_op, port = "eq", int(rest[1])
             rest = rest[2:]
+        icmp_type = None
+        if proto == "icmp" and rest and rest[0] in ("echo", "echo-reply"):
+            icmp_type = 8 if rest[0] == "echo" else 0
+            rest = rest[1:]
         if rest and rest not in (["log"], ["log-input"]):
             raise ValueError("Unsupported ACL options")
         return AclEntry(action=action, proto=proto, src=src, src_wild=swild,
                         dst=dst, dst_wild=dwild, dst_port_op=port_op, dst_port=port,
                         src_port_op="eq" if src_port is not None else None, src_port=src_port,
-                        log=rest == ["log"], log_input=rest == ["log-input"])
+                        icmp_type=icmp_type, log=rest == ["log"], log_input=rest == ["log-input"])
 
     # -------------------------------------------------------------- NAT (cfg)
     def _ip_nat(self, parts):
@@ -1017,7 +1028,10 @@ class CLISession:
             if i.is_up and i.network6:
                 body.append(f"C   {i.network6} [0/0] via {i.name}, directly connected")
         for net, prefix, nh in self.device.static_routes6:
-            body.append(f"S   {net}/{prefix} [1/0] via {nh}")
+            distance = self.device.distances6.get((net, prefix, nh), 1)
+            if distance < 255 and any(i.is_up and i.network6 and ipaddress.IPv6Address(nh) in i.network6
+                                      for i in self.device.interfaces.values()):
+                body.append(f"S   {net}/{prefix} [{distance}/0] via {nh}")
         if not body:
             return "% No IPv6 routes"
         return "\n".join(rows + body)
@@ -1490,8 +1504,10 @@ class CLISession:
             return []
         term = "exit" if replay else "!"
         out = []
+        if dev.forward6: out.append("ipv6 unicast-routing")
         for net, prefix, nh in dev.static_routes6:
-            out.append(f"ipv6 route {net}/{prefix} {nh}")
+            distance = dev.distances6.get((net, prefix, nh), 1)
+            out.append(f"ipv6 route {net}/{prefix} {nh}" + (f" {distance}" if distance != 1 else ""))
         if dev.eigrp_asn is not None:
             out.append(f"router eigrp {dev.eigrp_asn}")
             for net, prefix in dev.eigrp_networks:
@@ -1524,8 +1540,9 @@ class CLISession:
                     out.append(f"ip arp inspection vlan {v}")
             if dev.dot1x_system:
                 out.append("dot1x system-auth-control")
-            for user, pw in dev.aaa_users.items():
-                out.append(f"username {user} password {pw}")
+            if not isinstance(dev, Router):
+                for user, pw in dev.aaa_users.items():
+                    out.append(f"username {user} password {pw}")
         if isinstance(dev, Router):
             if dev.aaa_enabled:
                 out.append("aaa new-model")

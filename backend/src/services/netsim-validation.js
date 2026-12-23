@@ -13,6 +13,11 @@ export function validateNetDefinition(input, devices, text) {
     if (!Object.keys(d.interfaces).length) fail(`${d.name}: add at least one interface`);
     if (d.type === "host" && (Object.keys(d.interfaces).length !== 1 || !d.interfaces.eth0)) fail(`${d.name}: PCs require one interface named eth0`);
     for (const i of Object.values(d.interfaces)) if (i.ip && !cidr(i.ip)) fail(`${d.name}: use an IPv4 address/prefix, such as 10.0.0.1/24`);
+    for (const i of Object.values(d.interfaces)) {
+      if (i.ipv6 && (!/^[a-f0-9:]+\/\d{1,3}$/i.test(i.ipv6) || isIP(i.ipv6.split("/")[0]) !== 6 || +i.ipv6.split("/")[1] > 128)) fail("Use an IPv6 address with a prefix of 0–128");
+    }
+    if (d.dhcp !== undefined && (typeof d.dhcp !== "boolean" || d.type !== "host" || (d.dhcp && (d.interfaces.eth0.ip || d.gateway)))) fail("Use dhcp: true only for a host without a static IPv4 address or gateway");
+    if (d.gateway6 && (d.type !== "host" || isIP(d.gateway6) !== 6)) fail("Use an IPv6 gateway on a host");
     if (d.gateway && !ipv4(d.gateway)) fail(`${d.name}: invalid gateway`);
     if (d.initialConfig.split("\n").length > 100) fail(`${d.name}: use at most 100 initial commands`);
   }
@@ -25,6 +30,7 @@ export function validateNetDefinition(input, devices, text) {
     for (const side of ["from", "to"]) {
       const device = link[`${side}Device`], iface = link[`${side}Interface`];
       if (!deviceMap.has(device) || !Object.hasOwn(deviceMap.get(device).interfaces, iface)) fail("A connection references a missing device or interface");
+      if (/^(?:vlan|loopback|port-channel)\d+$|\.\d+$/i.test(iface)) fail("Connect physical interfaces only, not logical interfaces");
       const key = `${device}:${iface}`;
       if (used.has(key)) fail(`${key} is already connected`);
       used.add(key); result[`${side}Device`] = device; result[`${side}Interface`] = iface;
@@ -49,7 +55,7 @@ export function validateNetDefinition(input, devices, text) {
       if (iface && !Object.hasOwn(dev.interfaces, iface)) fail(`${dev.name}: grading interface does not exist`);
       if (["access_vlan", "trunk", "interface_up", "interface_ip", ...extraInterfaces].includes(type) && !iface) fail("Select the interface to grade");
       if (["vlan_name", "voice_vlan", "native_vlan", "allowed_vlans", "channel_group"].includes(type) && dev.type !== "switch") fail("This check requires a switch");
-      if (type.startsWith("ospf_") && dev.type !== "router") fail("OSPF checks require a router");
+      if (type.startsWith("ospf_") && !["router", "switch"].includes(dev.type)) fail("OSPF checks require a router or multilayer switch");
       if (type === "interface_ipv6" && !(isIP(value.split("/")[0]) === 6 && /^\d{1,3}$/.test(value.split("/")[1] || "") && value.split("/").length === 2 && Number(value.split("/")[1]) <= 128)) fail("Expected IPv6 address must include a prefix from 0–128");
       if (["voice_vlan", "native_vlan"].includes(type) && (!/^\d+$/.test(value) || +value < 1 || +value > 4094)) fail("VLAN ID must be 1–4094");
       if (type === "vlan_name" && !/^([1-9]\d{0,3})\|[^\s|]{1,32}$/.test(value)) fail("Use VLAN-ID|Name, for example 77|User_VLAN");
@@ -65,10 +71,10 @@ export function validateNetDefinition(input, devices, text) {
       if (type === "ospf_network" && (!cidr(value.split(" ")[0]) || !/^\d+$/.test(value.split(" ")[1] || "") || value.split(" ").length !== 2 || +value.split(" ")[1] > 4294967295)) fail("Use network/prefix and area, for example 10.0.12.0/30 0");
       if (["vlan", "access_vlan", "trunk"].includes(type) && dev.type !== "switch") fail("VLAN and trunk rules require a switch");
       if (["vlan", "access_vlan"].includes(type) && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 4094)) fail("VLAN ID must be 1–4094");
-      if (["static_route", "route", "ospf_route"].includes(type) && dev.type !== "router") fail("Route checks require a router");
+      if (["static_route", "route", "ospf_route"].includes(type) && !["router", "switch"].includes(dev.type)) fail("Route checks require a router or multilayer switch");
       if (["interface_ip", "static_route", "route", "ospf_route"].includes(type) && !cidr(value)) fail("Expected address must be IPv4/prefix");
       if (type === "static_route" && !ipv4(rule.nextHop)) fail("Enter a valid next-hop IPv4 address");
-      if (type === "ping" && (!["host", "router"].includes(dev.type) || !ipv4(value))) fail("Connectivity checks require a PC or router and destination IPv4 address");
+      if (type === "ping" && !isIP(value)) fail("Connectivity checks require a destination IPv4 or IPv6 address");
       if (type === "dhcp_lease" && (!["host", "router"].includes(dev.type) || (value && !cidr(value)) || (dev.type === "router" && !iface))) fail("DHCP lease checks require a PC or router interface and optional IPv4 network/prefix");
       if (type === "static_route" && rule.distance !== undefined && (!Number.isInteger(rule.distance) || rule.distance < 1 || rule.distance > 255)) fail("Administrative distance must be 1–255");
       if (type === "ping" && rule.expect && !["success", "fail"].includes(rule.expect)) fail("Select reachable or blocked");

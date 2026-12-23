@@ -68,6 +68,27 @@ def discovery(port, protocol="lldp"):
             and getattr(port, "lldp_receive", True) and getattr(peer, "lldp_transmit", True))
 
 
+def logical_spec(dev, name):
+    svi = re.fullmatch(r"vlan(\d{1,4})", name, re.I)
+    if svi and isinstance(dev, Switch) and 1 <= int(svi[1]) <= 4094:
+        return f"Vlan{int(svi[1])}", int(svi[1]), None
+    child = re.fullmatch(r"([A-Za-z][A-Za-z0-9/-]*)\.(\d{1,10})", name)
+    if child and dev.kind == "router" and 1 <= int(child[2]) <= 4294967295:
+        parent = dev.get_interface(child[1])
+        if parent and "." not in parent.name and not parent.name.lower().startswith("lo"):
+            return f"{parent.name}.{int(child[2])}", None, parent
+    return None
+
+
+def bind_logical_port(port):
+    spec = logical_spec(port.device, port.name)
+    if spec:
+        _, port.svi_vlan, port.parent = spec
+        if port.parent: port.mac = port.parent.mac
+    elif re.fullmatch(r"vlan\d+|.+\.\d+", port.name, re.I):
+        raise ValueError(f"{port.device.name}: invalid logical interface or missing parent for {port.name}")
+
+
 class CCNAConsole:
     def ccna_running(self, text):
         lines = text.splitlines()
@@ -78,13 +99,14 @@ class CCNAConsole:
             result.append(line)
             if line.startswith("interface "):
                 p = self.device.get_interface(line[10:])
-                if isinstance(self.device, Switch):
+                if p.dot1q is not None:
+                    result.append(f" encapsulation dot1Q {p.dot1q}" + (" native" if p.native else ""))
+                if p.routed: result.append(" no switchport")
+                if p.switchport:
                     if p.mode == "access": result.append(" switchport mode access")
                     if p.mode == "trunk": result.append(f" switchport trunk native vlan {p.vlan}")
                     if getattr(p, "allowed_vlans", None) is not None: result.append(f" switchport trunk allowed vlan {vlan_text(p.allowed_vlans)}")
                     if getattr(p, "voice_vlan", None): result.append(f" switchport voice vlan {p.voice_vlan}")
-                    if p.acl_in: result.append(f" ip access-group {p.acl_in} in")
-                    if p.acl_out: result.append(f" ip access-group {p.acl_out} out")
                 if getattr(p, "ipv6_enabled", False): result.append(" ipv6 enable")
                 for key in ("lldp_transmit", "lldp_receive", "cdp_enable"):
                     if not getattr(p, key, True): result.append(" no " + key.replace("_", " "))
@@ -109,12 +131,7 @@ class CCNAConsole:
         if getattr(self.device, "ntp_master", None): result.append(f"ntp master {self.device.ntp_master}")
         if getattr(self.device, "ntp_source", None): result.append(f"ntp source {self.device.ntp_source}")
         for server in sorted(getattr(self.device, "ntp_servers", set())): result.append(f"ntp server {server}")
-        if isinstance(self.device, Switch) and getattr(self.device, "ospf_pid", None) is not None:
-            result.append(f"router ospf {self.device.ospf_pid}")
-            for network, prefix, area in getattr(self.device, "ospf_networks", []):
-                wildcard = ip.IPv4Address(0xffffffff ^ int(ip.IPv4Network(f"{network}/{prefix}").netmask))
-                result.append(f" network {network} {wildcard} area {area}")
-            result.append("!")
+        if isinstance(self.device, Switch) and not self.device.ip_routing: result.append("no ip routing")
         for span, settings in sorted(getattr(self.device, "vty_lines", {}).items()):
             result.append(f"line vty {span}")
             for command, value in settings.items():
@@ -137,6 +154,8 @@ class CCNAConsole:
         if not p: return ""
         if "?" in line:
             options = ["interface range", "switchport trunk allowed vlan", "switchport trunk native vlan", "switchport voice vlan", "channel-group", "lldp run", "lldp transmit", "lldp receive", "cdp run", "cdp enable", "ip ospf priority", "ip ospf", "ipv6 enable", "ipv6 address", "router-id", "show lldp neighbors", "show cdp neighbors", "show interfaces trunk", "show etherchannel summary", "show ip ospf interface"]
+            if self.mode == CONFIG: options.extend(["interface vlan", "ip routing"])
+            if self.mode == CONFIG_IF and self.iface.parent: options.append("encapsulation dot1q")
             prefix = line.replace("?", "").strip().lower()
             arguments = {"switchport trunk allowed vlan": "<1-4094>  VLAN list (10,20-30), all, none, add, remove or except", "switchport voice vlan": "<1-4094>  Voice VLAN", "switchport trunk native vlan": "<1-4094>  Native VLAN", "ip ospf priority": "<0-255>  Election priority; 0 is ineligible", "interface range": "<interfaces>  Example: e0/0-1 or e0/0,e0/2", "channel-group": "<1-4094> mode active|passive|on|desirable|auto", "router-id": "A.B.C.D  Router ID", "ipv6 address": "X:X::X/PREFIX  Global IPv6 address"}
             if prefix in arguments: return "  " + arguments[prefix]
@@ -179,12 +198,19 @@ class CCNAConsole:
             self.mode = CONFIG_LINE
             return ""
         if self.mode == CONFIG and p[0] == "username":
+            simple = re.fullmatch(r"username\s+([A-Za-z][A-Za-z0-9_-]{0,30})\s+privilege\s+(\d{1,2})\s+(password|secret)\s+(\S+)", line, re.I)
+            if simple and int(simple[2]) <= 15:
+                dev.aaa_users[simple[1]] = simple[4]
+                dev.local_user_config = getattr(dev, "local_user_config", {})
+                dev.local_user_config[simple[1]] = f"username {simple[1]} privilege {int(simple[2])} {simple[3].lower()} {simple[4]}"
+                return ""
             match = re.fullmatch(r"username\s+([A-Za-z][A-Za-z0-9_-]{0,30})\s+privilege\s+(\d{1,2})\s+algorithm-type\s+(scrypt|sha256)\s+secret\s+(\S+)", line, re.I)
             if match and 0 <= int(match[2]) <= 15:
                 self.device.aaa_users[match[1]] = match[4]
                 self.device.local_user_config = getattr(self.device, "local_user_config", {})
                 self.device.local_user_config[match[1]] = f"username {match[1]} privilege {int(match[2])} algorithm-type {match[3].lower()} secret {match[4]}"
                 return ""
+            if p[2:3] == ["privilege"]: raise ValueError("Invalid local username or privilege")
         if self.mode == CONFIG and p[:2] == ["ip", "domain-name"] and len(p) == 3:
             self.device.domain_name = p[2]; return ""
         if self.mode == CONFIG and p[:3] == ["no", "ip", "ssh"] and p[3:] == ["version", "2"]:
@@ -204,6 +230,7 @@ class CCNAConsole:
                 address = str(ip.IPv4Address(p[2]))
                 self.device.ntp_servers = getattr(self.device, "ntp_servers", set())
                 self.device.ntp_servers.add(address); return ""
+            if p == ["ntp", "master"]: p.append("8")
             if len(p) == 3 and p[1] == "master" and p[2].isdigit() and 1 <= int(p[2]) <= 15:
                 self.device.ntp_master = int(p[2]); return ""
             if len(p) in (3, 4) and p[1] == "source":
@@ -249,6 +276,12 @@ class CCNAConsole:
             ports = []
             for name in names:
                 port = dev.get_interface(name)
+                if port is None and not is_range:
+                    spec = logical_spec(dev, name)
+                    if spec:
+                        if len(dev.interfaces) >= 64: raise ValueError("Interface limit reached")
+                        port = dev.add_interface(spec[0], enabled=True)
+                        bind_logical_port(port)
                 if port is None and re.fullmatch(r"(?i)(?:port-channel|po)\d+", name) and isinstance(dev, Switch):
                     group = int(re.search(r"\d+", name)[0])
                     if not 1 <= group <= 4094 or len(dev.interfaces) >= 64: raise ValueError("Invalid port channel")
@@ -275,6 +308,9 @@ class CCNAConsole:
         q = p[1:] if no else p
         if self.mode == CONFIG and q in (["lldp", "run"], ["cdp", "run"]):
             setattr(dev, q[0] + "_run", not no); return ""
+        if self.mode == CONFIG and q == ["ip", "routing"] and isinstance(dev, Switch):
+            dev.ip_routing = not no
+            return ""
         if self.mode == CONFIG and q[:2] == ["ip", "route"]:
             if not isinstance(dev, Router) or len(q) not in (5, 6): raise ValueError("Use ip route NETWORK MASK NEXT-HOP [DISTANCE]")
             n = ip.IPv4Network(f"{q[2]}/{q[3]}", strict=True)
@@ -313,6 +349,28 @@ class CCNAConsole:
                 return ""
         if self.mode != CONFIG_IF: return None
         port = self.iface
+        if no and q in (["ip", "nat", "inside"], ["ip", "nat", "outside"]) and dev.kind == "router":
+            if port.nat_role == q[2]: port.nat_role = None
+            return ""
+        if q == ["switchport"] and isinstance(dev, Switch) and port.svi_vlan is None:
+            port.routed = no
+            if not no: port.ip, port.prefix = None, None
+            return ""
+        if q[:1] == ["switchport"] and not port.switchport:
+            raise ValueError("A switched port is required")
+        if q[:2] == ["encapsulation", "dot1q"]:
+            if not port.parent: raise ValueError("Select a router subinterface first")
+            if no:
+                port.dot1q, port.native = None, False
+                return ""
+            if len(q) < 3 or q[3:] not in ([], ["native"]) or not 1 <= int(q[2]) <= 4094:
+                raise ValueError("Use encapsulation dot1q VLAN [native]")
+            vlan, native = int(q[2]), len(q) == 4
+            if any(p is not port and p.parent is port.parent and (p.dot1q == vlan or (native and p.native))
+                   for p in dev.interfaces.values()):
+                raise ValueError("Duplicate VLAN or native subinterface")
+            port.dot1q, port.native = vlan, native
+            return ""
         if q in (["lldp", "transmit"], ["lldp", "receive"], ["cdp", "enable"]):
             setattr(port, "_".join(q), not no); return ""
         if q == ["ipv6", "enable"]:

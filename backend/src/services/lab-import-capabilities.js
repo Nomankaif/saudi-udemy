@@ -7,6 +7,8 @@ export const LAB_IMPORT_CAPABILITIES = [
   "interaction:console", "interaction:physical-links",
   "feature:switch-ipv4-acl", "feature:local-vty", "feature:dhcp-snooping-mac-verification",
   "feature:ntp-configuration", "feature:ssh-configuration", "feature:dhcp-relay-basic", "feature:dhcp-client-basic", "feature:dhcp-snooping-option82", "feature:switch-ospf-configuration", "feature:acl-log-configuration",
+  // Optional declarations for files created before multilayer support.
+  "feature:switch-ipv4-routing", "feature:router-dot1q", "feature:ipv6-static-routing", "feature:switch-ospf", "feature:ipv4-pat",
   ...SUPPORTED_NETSIM_RULE_TYPES.map(type => `rule:${type}`),
 ];
 
@@ -55,10 +57,6 @@ export function labCapabilityIssues(definition) {
       ...(Array.isArray(definition.tasks) ? definition.tasks : []).map(task => ({ device: (Array.isArray(definition.devices) ? definition.devices : []).find(device => device?.name === task?.device), text: task?.hint || "" })),
     ];
     for (const { device, text } of commands) {
-      if (device?.type === "switch" && /(?:^|\n)\s*ip route\s/im.test(text))
-        issues.push(`${device.name}: Layer 3 switch static routing is not supported by this simulator`);
-      if (device?.type === "router" && /(?:^|\n)\s*encapsulation dot1q\b/im.test(text))
-        issues.push(`${device.name}: router 802.1Q subinterfaces are not supported by this simulator`);
       if (device?.type === "switch" && /(?:^|\n)\s*(?:ip access-list |ip access-group )/im.test(text)) used.push("feature:switch-ipv4-acl");
       if (device?.type === "switch" && /(?:^|\n)\s*router ospf \d+/im.test(text)) used.push("feature:switch-ospf-configuration");
       if (/(?:^|\n)\s*(?:permit|deny)\s+\S+\s+[^\n]*\s+log(?:-input)?\s*$/im.test(text)) used.push("feature:acl-log-configuration");

@@ -3,6 +3,7 @@
 The journal is replayed per operation so topology state survives restarts and
 cannot leak between students. MongoDB is the only session source of truth.
 """
+import copy
 import ipaddress
 import heapq
 import json
@@ -18,12 +19,24 @@ from engine.cli import CLISession, CONFIG, CONFIG_IF, PRIV, USER
 from engine import acl as acl_mod
 from engine.clihelp import context_help
 from engine.labs import grade_lab
-from engine.packet import IpPacket, IcmpMessage, PROTO_ICMP, ICMP_ECHO_REQUEST, ICMP_ECHO_REPLY, ICMP_TIME_EXCEEDED, DHCP_DISCOVER, DHCP_REQUEST, ETHERTYPE_IPV4
-from ccna_extensions import CCNAConsole, CONFIG_LINE, allows, channel_ok, router_id, extra_rule
+from engine.packet import IpPacket, IcmpMessage, PROTO_ICMP, ICMP_ECHO_REQUEST, ICMP_ECHO_REPLY, DHCP_DISCOVER, DHCP_REQUEST, ETHERTYPE_IPV4
+from ccna_extensions import CCNAConsole, CONFIG_LINE, allows, channel_ok, router_id, extra_rule, bind_logical_port
+
+
+class MultilayerSwitch(Switch, Router):
+    """Use Switch ingress and Router state on the same simulated device."""
+    ip_routing = True
 
 
 class WiredNetwork(Network):
     """OSPF neighbours must share a wired L2 path, not just an IP subnet."""
+    def add_switch(self, name, ports=4):
+        switch = MultilayerSwitch(name, ports=0)
+        switch.interfaces.clear()  # Discard Router's default ports.
+        for n in range(ports):
+            switch.add_interface(f"FastEthernet0/{n}", enabled=True)
+        return self._add(switch)
+
     def dhcp_request(self, client_name, interface_name=None):
         client = self.devices.get(client_name)
         if isinstance(client, Host) and interface_name is None:
@@ -41,16 +54,16 @@ class WiredNetwork(Network):
             return None
         server = None
         pool = None
-        if isinstance(peer.device, Router):
+        if isinstance(peer.device, Router) and not peer.switchport:
             server, pool = peer.device, self._find_pool(peer.device, peer)
-        elif isinstance(peer.device, Switch):
+        if not pool and isinstance(peer.device, Switch):
             switch = peer.device
-            relay_ports = [peer, switch.get_interface(f"Vlan{peer.vlan}")]
+            relay_ports = [switch.get_interface(f"Vlan{peer.vlan}")] if peer.switchport else [peer]
             for relay in relay_ports:
-                if relay is None: continue
+                if relay is None or not relay.is_up: continue
                 helper = getattr(switch, "helper_addresses", {}).get(relay.name)
                 owner = self.find_ip_owner(helper) if helper else None
-                if (owner and isinstance(owner[0], Router) and owner[1].peer()
+                if (owner and isinstance(owner[0], Router) and owner[1].is_up and owner[1].peer()
                         and owner[1].peer().device is switch):
                     server = owner[0]
                     pool = self._find_pool(server, relay)
@@ -66,7 +79,56 @@ class WiredNetwork(Network):
             client.gateway, client.dhcp_lease = pool.gateway, lease
         return lease
 
+    def request_host_leases(self):
+        for host in self.devices.values():
+            if isinstance(host, Host) and host.dhcp_enabled and not host.primary.ip:
+                self.dhcp_request(host.name)
+
+    def _path6(self, source, destination):
+        """Walk connected/static routes, validating each next hop on the wire."""
+        dst = ipaddress.IPv6Address(destination)
+        current, origin, hops, visited = source, None, [], set()
+        while current.name not in visited:
+            visited.add(current.name)
+            if current is not source and not getattr(current, "forward6", False):
+                break
+            ports = [p for p in current.interfaces.values() if p.is_up and p.network6]
+            candidates = [(-p.ipv6_prefix, 0, p, str(dst)) for p in ports if dst in p.network6]
+            if isinstance(current, Host):
+                if not candidates and current.gateway6:
+                    candidates.extend((0, 1, p, current.gateway6) for p in ports
+                                      if ipaddress.IPv6Address(current.gateway6) in p.network6)
+            else:
+                for key in current.static_routes6:
+                    network, prefix, hop = key
+                    distance = current.distances6.get(key, 1)
+                    if distance < 255 and dst in ipaddress.IPv6Network(f"{network}/{prefix}"):
+                        candidates.extend((-prefix, distance, p, hop) for p in ports
+                                          if ipaddress.IPv6Address(hop) in p.network6)
+            if not candidates: break
+            _, _, port, hop = min(candidates, key=lambda item: item[:2])
+            origin = origin or port.ipv6
+            peer = self._owner6(hop)
+            if not peer or not self.l2_reachable(port, peer[1]): break
+            current = peer[0]
+            if any(p.is_up and p.ipv6 == str(dst) for p in current.interfaces.values()):
+                return origin, hops + [str(dst)]
+            hops.append(hop)
+        return None, hops
+
+    def trace6(self, source, destination):
+        self.compute_spanning_tree()
+        origin, hops = self._path6(self.devices[source], destination)
+        target = self._owner6(destination)
+        reached = bool(origin and target and self._path6(target[0], origin)[0])
+        return reached, hops
+
     def ping(self, source, destination, count=1):
+        if ":" in destination:
+            reached, _ = self.trace6(source, destination)
+            return {"ok": True, "sent": count, "received": count if reached else 0,
+                    "loss_pct": 0 if reached else 100}
+        self.request_host_leases()
         dev = self.devices.get(source)
         if not isinstance(dev, Router): return super().ping(source, destination, count)
         self.compute_spanning_tree(); self.compute_ospf()
@@ -81,7 +143,7 @@ class WiredNetwork(Network):
                 packet = IpPacket(src_ip=port.ip, dst_ip=destination, protocol=PROTO_ICMP, payload=IcmpMessage(ICMP_ECHO_REQUEST, identifier=1, sequence=seq))
                 self._send_or_arp(dev, port, hop, packet, capture, queue, ctx)
                 self._run(queue, capture, ctx)
-            results.append({"seq": seq, "reply": any(p.payload.sequence == seq for p in ctx["echo_replies"])})
+            results.append({"seq": seq, "reply": bool(route) and any(p.dst_ip == port.ip and p.src_ip == destination and p.payload.sequence == seq for p in ctx["echo_replies"])})
         received = sum(r["reply"] for r in results)
         return {"ok": True, "sent": count, "received": received, "loss_pct": (count - received) / count * 100, "results": results}
 
@@ -103,42 +165,67 @@ class WiredNetwork(Network):
                              payload=IcmpMessage(ICMP_ECHO_REQUEST, identifier=1, sequence=ttl), ttl=ttl)
             self._send_or_arp(router, port, next_hop, probe, capture, queue, ctx)
             self._run(queue, capture, ctx)
-            if any(packet.payload.icmp_type == ICMP_ECHO_REPLY for packet in ctx["echo_replies"]):
+            if any(packet.dst_ip == port.ip and packet.src_ip == dst_ip for packet in ctx["echo_replies"]):
                 hops.append({"ttl": ttl, "hop": dst_ip})
                 return {"ok": True, "src": src, "dst": dst_ip, "reached": True, "hops": hops}
             hops.append({"ttl": ttl, "hop": ctx["ttl_exceeded"][0] if ctx["ttl_exceeded"] else None})
         return {"ok": True, "src": src, "dst": dst_ip, "reached": False, "hops": hops}
 
     def _router_process(self, router, iface, frame, capture, queue, ctx):
-        packet = frame.payload
-        if frame.ethertype == ETHERTYPE_IPV4 and isinstance(packet, IpPacket) and isinstance(packet.payload, IcmpMessage) and packet.payload.icmp_type in (ICMP_ECHO_REPLY, ICMP_TIME_EXCEEDED) and frame.dst_mac == iface.mac and any(p.ip == packet.dst_ip for p in router.interfaces.values()):
-            if not iface.acl_in or self._acl_permit(router, iface.acl_in, packet):
-                if packet.payload.icmp_type == ICMP_ECHO_REPLY: ctx["echo_replies"].append(packet)
-                else: ctx.setdefault("ttl_exceeded", []).append(packet.src_ip)
+        if not isinstance(router, Switch) and iface.parent is None:
+            child = next((p for p in router.interfaces.values()
+                          if p.parent is iface and p.dot1q is not None and
+                          (p.dot1q == frame.vlan or (p.native and frame.vlan is None))), None)
+            if child:
+                if not child.is_up: return
+                iface = child
+            elif frame.vlan is not None:
+                return
+        if (isinstance(router, Switch) and not router.ip_routing and frame.ethertype == ETHERTYPE_IPV4
+                and not any(i.ip == frame.payload.dst_ip for i in router.interfaces.values())):
             return
         return super()._router_process(router, iface, frame, capture, queue, ctx)
+
+    def _vlan_egress(self, switch, vlan):
+        seen = set()
+        for port in switch.interfaces.values():
+            if not port.carries(vlan) or (port.channel_group is not None and not channel_ok(port)):
+                continue
+            rep = self._bundle_rep(switch, port)
+            if rep.name not in seen:
+                seen.add(rep.name)
+                yield rep, vlan if rep.vlan != vlan else None
+
     def l2_reachable(self, source, target):
-        queue, seen = [(source, None)], set()
+        if not source.is_up or not target.is_up: return False
+        if source.svi_vlan is not None:
+            queue = list(self._vlan_egress(source.device, source.svi_vlan))
+        elif source.parent:
+            queue = [(source.parent, None if source.native else source.dot1q)]
+        else:
+            queue = [(source, None)]
+        seen = set()
         while queue:
             port, tag = queue.pop()
             key = (port.device.name, port.name, tag)
             if key in seen or not port.is_up: continue
             seen.add(key)
             peer = port.peer()
+            if not peer or not peer.forwarding: continue
             if peer is target and tag is None: return True
-            if not peer or not isinstance(peer.device, Switch): continue
+            if target.parent is peer and tag == (None if target.native else target.dot1q): return True
+            if not peer.switchport: continue
             switch = peer.device
-            vlan = tag if peer.mode == "trunk" and tag is not None else peer.vlan
-            if vlan not in switch.vlans or peer.stp_state == "blocking" or not allows(peer, vlan): continue
-            for out in switch.interfaces.values():
-                if out is peer or not out.forwarding: continue
-                if allows(out, vlan) and (out.mode == "trunk" or out.vlan == vlan):
-                    queue.append((out, vlan if out.mode == "trunk" and out.vlan != vlan else None))
+            vlan = tag if tag is not None else peer.vlan
+            if tag is not None and peer.mode != "trunk" and tag != getattr(peer, "voice_vlan", None): continue
+            if vlan not in switch.vlans or not peer.carries(vlan): continue
+            if target.device is switch and target.svi_vlan == vlan: return True
+            queue.extend((out, t) for out, t in self._vlan_egress(switch, vlan) if out is not peer)
         return False
 
     def _ospf_edges(self):
         self.compute_spanning_tree()
-        routers = [d for d in self.devices.values() if isinstance(d, Router) and d.ospf_pid is not None]
+        routers = [d for d in self.devices.values() if isinstance(d, Router) and d.ospf_pid is not None and getattr(d, "ip_routing", True)]
         def active(r):
             result = []
             for i in r.interfaces.values():
@@ -227,7 +314,21 @@ class WiredNetwork(Network):
         return rows
 
     def _transmit(self, port, frame, capture, queue, ctx):
-        if isinstance(port.device, Switch):
+        if port.parent:
+            if not port.is_up: return
+            out = copy.copy(frame)
+            out.vlan = None if port.native else port.dot1q
+            return self._transmit(port.parent, out, capture, queue, ctx)
+        if port.svi_vlan is not None:
+            if not port.is_up: return
+            known = port.device.mac_table.get((port.svi_vlan, frame.dst_mac))
+            for physical, tag in self._vlan_egress(port.device, port.svi_vlan):
+                if known and physical.name != known: continue
+                out = copy.copy(frame)
+                out.vlan = tag
+                self._transmit(physical, out, capture, queue, ctx)
+            return
+        if port.switchport:
             if port.channel_group is not None and not channel_ok(port): return
             vlan = frame.vlan if frame.vlan is not None else port.vlan
             if not allows(port, vlan): return
@@ -235,7 +336,6 @@ class WiredNetwork(Network):
                 acl = port.device.acls.get(port.acl_out)
                 if acl is None or not acl_mod.evaluate(acl, frame.payload): return
             if port.mode == "trunk" and frame.vlan == port.vlan:
-                import copy
                 frame = copy.copy(frame); frame.vlan = None
         return super()._transmit(port, frame, capture, queue, ctx)
 
@@ -265,7 +365,12 @@ class WiredNetwork(Network):
         return best[2], best[3]
 
     def _switch_process(self, switch, iface, frame, capture, queue, ctx):
-        vlan = frame.vlan if iface.mode == "trunk" and frame.vlan is not None else iface.vlan
+        if not iface.switchport:
+            if frame.vlan is not None: return
+            return self._router_process(switch, iface, frame, capture, queue, ctx)
+        if iface.mode != "trunk" and frame.vlan is not None and frame.vlan != getattr(iface, "voice_vlan", None):
+            return
+        vlan = frame.vlan if frame.vlan is not None else iface.vlan
         if vlan not in switch.vlans or not allows(iface, vlan) or (iface.channel_group is not None and not channel_ok(iface)): return
         if iface.acl_in and frame.ethertype == ETHERTYPE_IPV4:
             acl = switch.acls.get(iface.acl_in)
@@ -306,7 +411,6 @@ class Console(CCNAConsole, CLISession):
         text = self._show_run()
         if isinstance(self.device, Switch):
             text += "\n" + "\n".join(f"vlan {v}\n name {n}\n!" for v, n in sorted(self.device.vlans.items()))
-            text += "\n" + "\n".join(self._acl_defs(indent=True))
         return self.ccna_running(text)
 
     def _build_acl_entry(self, kind, action, tokens):
@@ -314,6 +418,8 @@ class Console(CCNAConsole, CLISession):
         return super()._build_acl_entry(kind, action, [services.get(token.lower(), token) for token in tokens])
 
     def _show(self, parts):
+        if parts[1:4] == ["ip", "dhcp", "binding"]:
+            self.network.request_host_leases()
         result = self.ccna_show(parts)
         return result if result is not None else super()._show(parts)
 
@@ -330,12 +436,18 @@ class Console(CCNAConsole, CLISession):
         return "\n".join(rows)
 
     def _ping(self, parts):
-        if isinstance(self.device, Router) and len(parts) == 2 and ":" not in parts[1]:
+        if len(parts) == 2 and (isinstance(self.device, Router) or ":" in parts[1]):
             result = self.network.ping(self.device.name, parts[1], 4)
             return f"Success rate is {100 - result['loss_pct']:.0f} percent ({result['received']}/{result['sent']})"
         return super()._ping(parts)
 
     def _traceroute(self, parts):
+        if len(parts) == 2 and ":" in parts[1]:
+            reached, hops = self.network.trace6(self.device.name, parts[1])
+            rows = [f"Tracing the route to {parts[1]}"]
+            rows.extend(f"  {n}  {hop}" for n, hop in enumerate(hops, 1))
+            if not reached: rows.append("  (destination not reached)")
+            return "\n".join(rows)
         if isinstance(self.device, Router) and len(parts) == 2 and ":" not in parts[1]:
             result = self.network.traceroute(self.device.name, parts[1])
             if not result["ok"]:
@@ -354,6 +466,8 @@ class Console(CCNAConsole, CLISession):
         if not parts:
             return ""
         try:
+            if parts[:2] in (["ping", "ipv6"], ["traceroute", "ipv6"]) and len(parts) == 3:
+                return self.execute(f"{parts[0]} {ipaddress.IPv6Address(parts[2])}")
             if self.mode == PRIV and parts in (["enable"], ["en"]):
                 return ""
             if self.vlan_id is not None:
@@ -391,6 +505,7 @@ class Console(CCNAConsole, CLISession):
                 return ""
             if isinstance(self.device, Host):
                 if parts == ["ipconfig"]:
+                    self.network.request_host_leases()
                     i = self.device.primary
                     return f"Address: {i.ip or 'Unassigned'}/{i.prefix or 0}\nGateway: {self.device.gateway or 'Unassigned'}"
                 if parts == ["ipconfig", "/renew"]:
@@ -430,10 +545,17 @@ def build(lab):
         for name, info in d["interfaces"].items():
             iface = dev.add_interface(name)
             iface.enabled = info["status"] == "up"
+            if info.get("ipv6"):
+                address6 = ipaddress.IPv6Interface(info["ipv6"])
+                iface.set_ipv6(str(address6.ip), address6.network.prefixlen)
             if info.get("ip"):
                 address = ipaddress.IPv4Interface(info["ip"])
                 iface.set_ip(str(address.ip), address.network.prefixlen)
-        if isinstance(dev, Host): dev.gateway = d.get("gateway") or None
+        for port in dev.interfaces.values(): bind_logical_port(port)
+        if isinstance(dev, Host):
+            dev.dhcp_enabled = d.get("dhcp", False)
+            dev.gateway = d.get("gateway") or None
+            dev.gateway6 = d.get("gateway6") or None
         consoles[d["name"]] = Console(dev, net)
     for link in lab["links"]:
         net.connect(link["fromDevice"], link["fromInterface"], link["toDevice"], link["toInterface"])
@@ -562,6 +684,10 @@ def main(data):
                     label = rule["type"]
                     if rule.get("value"):
                         label += f" {rule['value']}"
+                    if rule["type"] == "ping" and rule.get("expect", "success") == "success":
+                        owner = net.find_ip_owner(rule["value"])
+                        if owner and isinstance(owner[0], Host) and not owner[0].gateway:
+                            label += f" (check {owner[0].name}.gateway for the return path)"
                     errors.append(f"Task {task['id']} ({task['device']}): reference fails {label}")
         return {"score": report["score"], "tasks": report["tasks"], "errors": errors, "valid": not errors and report["score"] == 100}
     if operation == "command":
